@@ -67,16 +67,21 @@ label{color:var(--dim);display:grid;gap:4px}
 .row{display:grid;grid-template-columns:1fr auto;gap:10px}
 #joincode{text-transform:uppercase;letter-spacing:.2em}
 #err{color:#ff9a86;min-height:1.35em}
-#lobbycode{font-size:84px;letter-spacing:.08em;color:var(--fire);user-select:all}
+#lobbylist{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#lobbycode{font-size:72px;letter-spacing:.08em;color:var(--fire);user-select:all}
 .keys{color:var(--dim)}
-#modes{border:0;padding:0;display:grid;gap:8px}
-#modes legend{color:var(--dim);padding:0 0 4px}
-#modes label{display:flex;gap:12px;align-items:center;padding:10px 14px;background:#22332f;border-radius:3px;color:var(--ink);cursor:pointer}
-#modes label:has(:checked){box-shadow:inset 0 0 0 2px var(--fire)}
-#modes:disabled label{cursor:default}
-#modes:disabled label:not(:has(:checked)){opacity:.45}
-#modes input{accent-color:var(--fire);width:18px;height:18px;flex:none;padding:0}
-#modes b{display:block;font-size:21px}
+.pick{border:0;padding:0;display:grid;gap:8px}
+.pick legend{color:var(--dim);padding:0 0 4px}
+.pick label{display:flex;gap:12px;align-items:center;padding:7px 14px;background:#22332f;border-radius:3px;color:var(--ink);cursor:pointer}
+.pick label:has(:checked){box-shadow:inset 0 0 0 2px var(--fire)}
+.pick:disabled label{cursor:default}
+.pick:disabled label:not(:has(:checked)){opacity:.45}
+.pick input{accent-color:var(--fire);width:18px;height:18px;flex:none;padding:0}
+.pick b{display:block;font-size:21px}
+#views{grid-template-columns:1fr 1fr}
+#bots{grid-template-columns:repeat(auto-fit,minmax(60px,1fr))}
+.pick[hidden],.pick label[hidden]{display:none}
+.pick label:has([disabled]){opacity:.45;cursor:default}
 #need:empty{display:none}
 #over table{border-collapse:collapse;width:100%}
 #over td,#over th{text-align:left;padding:4px 12px 4px 0}
@@ -108,6 +113,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <p>Zombies are coming through the crates. All you have is bombs.</p>
   <label>Your name <input id="name" maxlength="14" autocomplete="off"></label>
   <button class="go" id="bsolo">Play solo</button>
+  <button id="bbots">Classic against the computer</button>
   <button id="bhost">Host a lobby</button>
   <form class="row" id="fjoin"><input id="joincode" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off"><button>Join lobby</button></form>
   <button class="bset">Settings</button>
@@ -123,18 +129,31 @@ label{color:var(--dim);display:grid;gap:4px}
 </form></dialog>
 
 <div class="screen" id="lobby" hidden><div>
-  <p>Lobby code</p>
+  <p id="lobbytitle">Lobby code</p>
   <div id="lobbycode" class="big"></div>
   <p id="lobbyinfo"></p>
   <div id="lobbylist"></div>
-  <fieldset id="modes">
+  <fieldset id="modes" class="pick">
     <legend>Mode</legend>
     <label><input type="radio" name="mode" value="coop"><span><b>Co-op</b>Survive the waves together and revive each other.</span></label>
     <label><input type="radio" name="mode" value="versus"><span><b>Versus</b>Last player standing wins. Zombies attack everyone.</span></label>
+    <label><input type="radio" name="mode" value="classic"><span><b>Classic</b>No zombies. One hit and you're out.</span></label>
+  </fieldset>
+  <fieldset id="views" class="pick" hidden>
+    <legend>Classic view, the same for everyone</legend>
+    <label><input type="radio" name="view" value="top"><span><b>From above</b></span></label>
+    <label><input type="radio" name="view" value="eyes"><span><b>First-person</b></span></label>
+  </fieldset>
+  <fieldset id="bots" class="pick" hidden>
+    <legend>Computer opponents</legend>
+    <label><input type="radio" name="bots" value="0"><span><b>0</b></span></label>
+    <label><input type="radio" name="bots" value="1"><span><b>1</b></span></label>
+    <label><input type="radio" name="bots" value="2"><span><b>2</b></span></label>
+    <label><input type="radio" name="bots" value="3"><span><b>3</b></span></label>
   </fieldset>
   <p id="need"></p>
   <button class="go" id="bstart">Start game</button>
-  <button class="quit">Leave lobby</button>
+  <button class="quit" id="bleave">Leave lobby</button>
 </div></div>
 
 <div class="screen" id="pause" hidden><div>
@@ -142,7 +161,8 @@ label{color:var(--dim);display:grid;gap:4px}
   <p id="pinfo"></p>
   <button class="go" id="bresume">Play</button>
   <button class="bset">Settings</button>
-  <p class="keys"><kbd>WASD</kbd> move, <kbd>mouse</kbd> look<br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Walk into a bomb to kick it<br><kbd>Q</kbd> or <kbd>right click</kbd> use your special bomb<br><kbd>E</kbd> open the mystery box, or hold to revive (co-op)<br><kbd>1</kbd> to <kbd>4</kbd> buy upgrades between waves<br><kbd>M</kbd> mute, <kbd>Esc</kbd> free the mouse</p>
+  <p class="keys" id="keyscl"><kbd>WASD</kbd> or <kbd>arrows</kbd> move<span>, <kbd>mouse</kbd> look</span><br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Break crates to find upgrades<br>With the kick upgrade, walk into a bomb to kick it<br><kbd>M</kbd> mute, <kbd>Esc</kbd> this menu</p>
+  <p class="keys" id="keysz"><kbd>WASD</kbd> move, <kbd>mouse</kbd> look<br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Walk into a bomb to kick it<br><kbd>Q</kbd> or <kbd>right click</kbd> use your special bomb<br><kbd>E</kbd> open the mystery box, or hold to revive (co-op)<br><kbd>1</kbd> to <kbd>4</kbd> buy upgrades between waves<br><kbd>M</kbd> mute, <kbd>Esc</kbd> free the mouse</p>
   <button class="quit">Quit to menu</button>
 </div></div>
 
@@ -165,7 +185,7 @@ const round = v => Math.round(v * 100) / 100;
 /* ============================ GRID ============================ */
 // Room for the largest map (31x31 cells of 3 metres) exists from the start. S.r says how far the map reaches from
 // the middle: 9 is the starting 19x19. Everything beyond it is solid and not drawn until the map grows.
-const N = 31, C = 3, MID = 15, START = 9, LARGEST = 15;
+const N = 31, C = 3, MID = 15, START = 9, LARGEST = 15, ARENA = 7;   // ARENA: the 15x15 classic map
 const EMPTY = 0, WALL = 1, CRATE = 2, BOX = 3;
 const DIRS = [1, -1, N, -N];
 const at = (x, z) => z * N + x;
@@ -178,7 +198,7 @@ const link = c => (c % N + Math.floor(c / N)) % 2 === 1;                 // corr
 // Where zombies climb out: corners and middles of the sides, for every map size. Crates never cover these.
 const SPAWNS = [8, 10, 12, 14].flatMap(d => [-d, 0, d].flatMap(x => [-d, 0, d].map(z => at(MID + x, MID + z)))).filter(c => c !== at(MID, MID));
 
-const emptyGrid = () => Array.from({ length: N * N }, (_, i) => reach(i) >= START || pillar(i) ? WALL : EMPTY);
+const emptyGrid = (r = START) => Array.from({ length: N * N }, (_, i) => reach(i) >= r || pillar(i) ? WALL : EMPTY);
 function blastCells(grid, c, range) {
   const out = [c];
   for (const d of DIRS) for (let i = 1; i <= range; i++) {
@@ -198,6 +218,8 @@ function slide(o, dx, dz, r, bombs = []) {
     for (const a of [-r, r]) for (const b of [-r, r]) if (S.grid[cell(x + a, z + b)] !== EMPTY) return true;
     return bombs.some(b => !wasOn.includes(b) && touches(x, z, r, b.c));
   };
+  // a wall just landed against me: step back inside my own cell instead of getting stuck
+  if (hits(o.x, o.z) && S.grid[cell(o.x, o.z)] === EMPTY) { const c = cell(o.x, o.z), m = C / 2 - r - .01; o.x = clamp(o.x, cx(c) - m, cx(c) + m); o.z = clamp(o.z, cz(c) - m, cz(c) + m); }
   if (!hits(o.x + dx, o.z)) o.x += dx;
   if (!hits(o.x, o.z + dz)) o.z += dz;
 }
@@ -229,17 +251,19 @@ const FUSE = 2.2, BREAK = 15, BLEED = 30, REVIVE = 3;
 let S = null;            // shared game state; clients get a copy of it from the host
 let ids = 1, flow = [], flowBoss = null, flowDecoy = null, flowT = 0, crateHp = {};
 
-const newState = (ph, vs = false) => ({ ph, vs, win: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
+// vs: players can hurt each other. cl: classic rules (always together with vs). top: classic seen from above.
+const newState = (ph, { vs = false, cl = false, top = true, bots = 0 } = {}) => ({ ph, vs, cl, top, bots, sd: 0, end: 0, last: null, win: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
 const mkPlayer = (id, name, col) => ({ id, name, col, x: cx(at(MID, MID)), z: cz(at(MID, MID)), yaw: 0, tp: 0 });
 
 // Co-op starts together in the middle, versus starts far apart.
-const starts = () => S.vs ? [[5, 5], [13, 13], [13, 5], [5, 13]] : [[9, 9], [9, 7], [7, 9], [11, 9]];
+const starts = () => S.cl ? [[3, 3], [15, 15], [15, 3], [3, 15]] : S.vs ? [[5, 5], [13, 13], [13, 5], [5, 13]] : [[9, 9], [9, 7], [7, 9], [11, 9]];
 function spawn(p) {
   const c = core(starts()[p.col]);
   Object.assign(p, { x: cx(c), z: cz(c), st: 'up', hp: p.max, rv: 0, inv: 1.5, calm: 0, tp: p.tp + 1 });
 }
 function freshPlayer(p) {
-  Object.assign(p, { max: 100, bombs: 2, range: 2, spd: 0, pts: 0, kills: 0, kos: 0, buy: {}, sp: null, slow: 0 });
+  Object.assign(p, { max: 100, bombs: 2, range: 2, spd: 0, pts: 0, kills: 0, kos: 0, buy: {}, sp: null, slow: 0, win: 0, kick: !S.cl });
+  if (S.cl) p.bombs = p.range = 1;
   spawn(p);
 }
 function addCrates(chance, from = 0) {
@@ -247,15 +271,121 @@ function addCrates(chance, from = 0) {
     ...Object.values(S.players).flatMap(p => [0, ...DIRS].map(d => cell(p.x, p.z) + d))]);
   const clear = (S.vs ? starts() : [[9, 9]]).map(core);
   S.grid.forEach((g, i) => {
-    if (g || reach(i) < from || busy.has(i) || clear.some(c => Math.abs(cx(i) - cx(c)) + Math.abs(cz(i) - cz(c)) < 4 * C)) return;   // room to dodge your first bomb
+    if (g || reach(i) < from || busy.has(i) || clear.some(c => Math.abs(cx(i) - cx(c)) + Math.abs(cz(i) - cz(c)) < (S.cl ? 2 : 4) * C)) return;   // room to dodge your first bomb
     if (Math.random() < chance) { S.grid[i] = CRATE; delete crateHp[i]; }
   });
 }
 function startGame() {
   const players = S.players;
-  S = newState('break', S.vs); S.players = players; S.tm = 6; crateHp = {};
-  Object.values(players).forEach(freshPlayer);
+  S = newState('break', S); S.players = players; S.tm = 6; crateHp = {};
+  seatBots(); Object.values(players).forEach(freshPlayer);
+  if (S.cl) return newRound();
   addCrates(.5); placeBox();
+}
+/* classic: short rounds in a small arena, first to WINS */
+const WINS = 3, ROUND = 120;
+// Sudden death fills the arena in this order: ring by ring from the outside, each ring clockwise.
+const SPIRAL = Array.from({ length: N * N }, (_, c) => c).filter(c => reach(c) < ARENA && !pillar(c))
+  .map(c => [c, -reach(c), Math.atan2(c % N - MID, MID - Math.floor(c / N))]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(a => a[0]);
+function newRound() {
+  Object.assign(S, { ph: 'break', tm: 4, r: ARENA, grid: emptyGrid(ARENA), bombs: [], flames: [], drops: [], sd: 0, end: 0 });
+  for (const p of Object.values(S.players)) { const { win, kos } = p; freshPlayer(p); Object.assign(p, { win: win || 0, kos: kos || 0 }); }
+  addCrates(.75);
+}
+function stepClassic(ups, dt) {
+  if (S.ph !== 'play') return;
+  if (ups.length < 2) {                          // a moment to see whether the last one survives too
+    if ((S.end += dt) < 1.5) return;
+    const w = S.last = ups[0] ? { id: ups[0].id, name: ups[0].name } : null; if (w) ups[0].win++;
+    if (ups[0]?.win >= WINS) { S.ph = 'over'; S.win = w; } else newRound();
+    return;
+  }
+  if (!ups.some(p => !p.bot)) S.tm = Math.min(S.tm, 5) - (S.tm <= 0 ? 2 * dt : 0);       // only computers left: hurry it along
+  while (-S.tm > (S.sd + 1) * .3 && S.sd < SPIRAL.length) {
+    const c = SPIRAL[S.sd++]; S.grid[c] = WALL;
+    S.bombs = S.bombs.filter(b => b.c !== c); S.drops = S.drops.filter(d => d.c !== c);
+    for (const b of S.bombs) if (b.d && b.f + b.d === c) { b.d = 0; b.x = cx(b.c); b.z = cz(b.c); }
+    for (const p of ups) if (cell(p.x, p.z) === c) hurtPlayer(p, 0);
+  }
+}
+/* computer opponents (classic only; the host's computer plays them) */
+const BOTS = ['Rusty', 'Moss', 'Digger'], brains = {};
+// Fills the empty seats with as many as the host asked for. People always go first.
+function seatBots() {
+  const all = Object.values(S.players), people = all.filter(p => !p.bot), want = S.cl ? Math.min(S.bots, 4 - people.length) : 0;
+  all.filter(p => p.bot).slice(want).forEach(p => delete S.players[p.id]);
+  for (let n = all.filter(p => p.bot).length; n < want; n++) {
+    const i = [0, 1, 2].find(i => !S.players['bot' + i]), used = Object.values(S.players).map(p => p.col);
+    S.players['bot' + i] = { ...mkPlayer('bot' + i, BOTS[i] + ' (computer)', [0, 1, 2, 3].find(c => !used.includes(c))), bot: true };
+  }
+}
+// When will each cell be deadly? Lists of [from, to] in seconds from now, as far as this player has noticed.
+function dangers(p, extra) {
+  const out = {}, grid = [...S.grid], doomed = new Set(), mark = (c, a, b) => (out[c] ??= []).push([a, b]);
+  let left = S.bombs.filter(b => b.o === p.id || FUSE - b.t > p.react).map(b => ({ c: b.c, range: b.range, t: b.t })); if (extra) left.push(extra);
+  while (left.length) {                          // in order of explosion, so chain reactions and opened crates are foreseen
+    left.sort((a, b) => a.t - b.t); const b = left.shift(), cells = blastCells(grid, b.c, b.range);
+    for (const c of cells) { mark(c, b.t, b.t + .55); if (grid[c] === CRATE) { doomed.add(c); grid[c] = EMPTY; } }
+    for (const o of left) if (cells.includes(o.c)) o.t = Math.min(o.t, b.t + .1);
+  }
+  for (const f of S.flames) for (const c of f.cells) mark(c, 0, f.t + .05);
+  if (S.tm < 8) for (let i = S.sd; i < SPIRAL.length; i++) { const t = S.tm + (i + 1) * .3; if (t < 6) mark(SPIRAL[i], t, Infinity); }
+  return { doomed, free: (c, a, b) => !out[c]?.some(([x, y]) => a < y + .12 && b > x - .15) };
+}
+// One step to the next cell, or nothing if it is blocked or would get caught. The first step counts how far into this cell it already is.
+function hop(p, o, n, risk, blocked) {
+  if (S.grid[n] !== EMPTY || blocked.has(n)) return;
+  const v = 5 + p.spd * .55, step = C / v, x = p.x - cx(o.c), z = p.z - cz(o.c), along = (x * (cx(n) - cx(o.c)) + z * (cz(n) - cz(o.c))) / C;
+  const t = o.t + step + (o.prev ? 0 : (Math.abs(Math.abs(n - o.c) === 1 ? z : x) - along) / v);
+  if (risk.free(o.c, o.t, t - step * .4) && risk.free(n, t - step * .6, t + .1)) return { c: n, t, prev: o };
+}
+const bombCells = () => new Set(S.bombs.filter(b => !b.v).map(b => b.c));
+// Every cell it can walk to without being caught on the way, with arrival time and the way there.
+function walks(p, from, risk) {
+  const seen = new Map([[from, { c: from, t: 0 }]]), blocked = bombCells();
+  for (const o of seen.values()) for (const d of DIRS) if (!seen.has(o.c + d)) { const n = hop(p, o, o.c + d, risk, blocked); if (n) seen.set(n.c, n); }
+  return [...seen.values()].map(o => ({ ...o, safe: risk.free(o.c, o.t, 1e6) }));
+}
+// Is the way it already chose still a good way out?
+function holds(p, m, from, risk) {
+  let o = { c: from, t: 0 }; const blocked = bombCells();
+  for (const n of m.path) if (n !== from && !(o = hop(p, o, n, risk, blocked))) return false;
+  return m.path.length > 0 && risk.free(o.c, o.t, 1e6);
+}
+function think(p, m, foes) {
+  const here = cell(p.x, p.z), risk = dangers(p), all = walks(p, here, risk), safe = all.filter(o => o.safe), ready = S.bombs.filter(b => b.o === p.id).length < p.bombs;
+  const go = o => { m.path = []; for (; o?.prev; o = o.prev) m.path.unshift(o.c); };
+  if (!risk.free(here, 0, 1e6) && holds(p, m, here, risk)) return;                      // on the run: no second thoughts
+  if (!safe.length) return go(all.sort((a, b) => b.t - a.t)[0]);                       // nowhere is safe: run as far as it can
+  const worth = c => {                           // what a bomb here would do
+    const hit = blastCells(S.grid, c, p.range); let v = 2.2 * Math.min(3, hit.filter(n => S.grid[n] === CRATE && !risk.doomed.has(n)).length);
+    if (foes.some(f => hit.includes(cell(f.x, f.z)))) v += 6; return v;
+  };
+  const score = o => {
+    const d = S.drops.find(d => d.c === o.c), w = o.c === m.not ? 0 : worth(o.c);
+    return (d ? d.k === 'kick' && p.kick ? 1 : 8 : 0) + w * (ready ? 1 : .4) - o.t * 1.3 - Math.min(...foes.map(f => Math.hypot(f.x - cx(o.c), f.z - cz(o.c)))) * .06
+      + (S.tm < 20 ? SPIRAL.indexOf(o.c) * .06 : 0) + (o.c === m.goal ? 1 : 0) + (o.c * 7919 * (p.col + 2) % 101) / 90;      // a taste of its own, so they don't all do the same
+  };
+  const best = safe.map(o => [score(o), o]).sort((a, b) => b[0] - a[0])[0][1]; m.goal = best.c;
+  if (best.c === here && ready && m.rest <= 0 && here !== m.not && worth(here) > 0) {
+    const bomb = { c: here, range: p.range, t: FUSE }, out = walks(p, here, dangers(p, bomb)).filter(o => o.safe && o.c !== here);
+    if (out.length) { handle(p, { t: 'bomb' }); m.rest = rnd(1, .3); return go(out.sort((a, b) => a.t - b.t)[0]); }
+    m.not = here; m.forget = 2;                  // no way out from here: try another spot
+  }
+  go(best);
+}
+function stepBots(ups, dt) {
+  for (const p of ups) if (p.bot) {
+    const m = brains[p.id] ??= { path: [], think: 0, rest: 0 }; p.react ??= .35;
+    m.rest -= dt; if ((m.forget -= dt) < 0) m.not = 0;
+    if ((m.think -= dt) <= 0) { m.think = .12; think(p, m, ups.filter(o => o !== p)); }
+    let go = (5 + p.spd * .55) * dt;
+    const here = cell(p.x, p.z), next = m.path[0] ?? here, sideways = Math.abs(next - here) === 1, tx = cx(next), tz = cz(next), hx = cx(here), hz = cz(here);
+    // first line up with the corridor, then walk along it
+    const mid = next !== here && Math.abs(sideways ? p.z - hz : p.x - hx) > .05, dx = mid ? (sideways ? 0 : hx - p.x) : tx - p.x, dz = mid ? (sideways ? hz - p.z : 0) : tz - p.z, far = Math.hypot(dx, dz);
+    if (far > .02) { go = Math.min(go, far); p.x += dx / far * go; p.z += dz / far * go; p.yaw = Math.atan2(-dx, -dz); }
+    if (m.path.length && Math.hypot(tx - p.x, tz - p.z) < .1) m.path.shift();
+  }
 }
 // The mystery box fills one corridor cell and moves on after a wave in which it was used.
 function placeBox(outside = S.r > START && Math.random() < .5) {
@@ -306,7 +436,7 @@ function flowTo(targets, dig) {
 const KO_POINTS = 500;
 function hurtPlayer(p, dmg, owner) {
   if (p.st !== 'up') return;
-  p.hp -= dmg; p.calm = 0;
+  p.hp -= S.cl ? p.hp : dmg; p.calm = 0;         // classic: one hit is enough
   if (p.hp > 0) return;
   p.hp = 0; p.rv = 0;
   if (!S.vs) { p.st = 'down'; p.bleed = BLEED; return; }
@@ -329,10 +459,12 @@ function explode(b) {
   S.bombs.splice(S.bombs.indexOf(b), 1);
   const cells = blastCells(S.grid, b.c, b.range), p = S.players[b.o], ice = b.k === 'ice';
   const stuck = b.on && S.zombies.find(z => z.i === b.on); if (stuck) hurtZombie(stuck, 2, b.o);   // on top of the normal blast
+  if (S.cl) S.drops = S.drops.filter(d => !cells.includes(d.c));      // classic: fire burns upgrades left lying about
   if (!ice) for (const c of cells) if (S.grid[c] === CRATE) {
     S.grid[c] = EMPTY;
     if (p) p.pts += 10;
-    if (Math.random() < (reach(c) >= START ? .35 : .22)) S.drops.push({ i: ids++, c, k: ['bombs', 'range', 'spd'][Math.floor(rnd(3))] });
+    const kinds = S.cl ? ['bombs', 'bombs', 'range', 'range', 'spd', 'kick'] : ['bombs', 'range', 'spd'];
+    if (Math.random() < (S.cl ? .32 : reach(c) >= START ? .35 : .22)) S.drops.push({ i: ids++, c, k: kinds[Math.floor(rnd(kinds.length))] });
   }
   for (const o of S.bombs) if (cells.includes(o.c)) o.t = Math.min(o.t, .1);   // chain reaction
   S.flames.push({ i: ids++, c: b.c, cells, t: .5, o: b.o, ice, dmg: SPECIAL[b.k]?.dmg ?? 1, hit: new Set() });
@@ -372,19 +504,20 @@ function moveBomb(b, dt) {
   }
 }
 // Everything a player may ask the host to do. Input may come from another computer, so check it.
+const waiting = () => S.cl && S.ph === 'break';          // classic: nobody moves until the round starts
 function handle(p, m) {
   if (!p || !m) return;
   if (m.t === 'pos' && [m.x, m.z, m.yaw].every(Number.isFinite) && m.tp === p.tp) {
-    if (p.st === 'up') { p.x = clamp(m.x, C, (N - 1) * C - .01); p.z = clamp(m.z, C, (N - 1) * C - .01); }
+    if (p.st === 'up' && !waiting()) { p.x = clamp(m.x, C, (N - 1) * C - .01); p.z = clamp(m.z, C, (N - 1) * C - .01); }
     p.yaw = m.yaw; p.rev = !!m.rev;
   }
-  if (S.ph !== 'play' && S.ph !== 'break') return;
+  if (S.ph !== 'play' && S.ph !== 'break' || waiting()) return;
   if (m.t === 'bomb' && p.st === 'up') {
     const c = cell(p.x, p.z);
     if (S.grid[c] === EMPTY && cellFree(c) && S.bombs.filter(b => b.o === p.id && !b.k).length < p.bombs) addBomb(p.id, c, { range: p.range });
   }
   if (m.t === 'sp' && p.st === 'up') useSpecial(p, Number.isFinite(m.yaw) ? m.yaw : p.yaw);
-  if (m.t === 'kick' && p.st === 'up' && DIRS.includes(m.d)) {
+  if (m.t === 'kick' && p.kick && p.st === 'up' && DIRS.includes(m.d)) {
     const b = S.bombs.find(b => b.i === m.i && lying(b)), ahead = b && (cx(b.c + m.d) - cx(b.c)) * (b.x - p.x) + (cz(b.c + m.d) - cz(b.c)) * (b.z - p.z) > 0;
     if (ahead && Math.hypot(b.x - p.x, b.z - p.z) < C + 1 && cellFree(b.c + m.d, b)) Object.assign(b, { d: m.d, f: b.c, p: 0, by: p.id, x: cx(b.c), z: cz(b.c) });
   }
@@ -405,11 +538,12 @@ function step(dt) {
   if (S.ph !== 'play' && S.ph !== 'break') return;
   const P = Object.values(S.players);
   S.tm -= dt;
-  if (S.ph === 'break' && S.tm <= 0) startWave();
+  if (S.ph === 'break' && S.tm <= 0) { if (S.cl) { S.ph = 'play'; S.wave++; S.tm = ROUND; } else startWave(); }
   if (S.ph === 'play' && S.left && S.tm <= 0 && S.zombies.length < 22) {
     spawnZombie(); S.left--; S.tm = Math.max(.5, 2 - .13 * S.wave);
   }
 
+  if (S.cl && S.ph === 'play') stepBots(P.filter(p => p.st === 'up'), dt);
   for (const b of [...S.bombs]) { moveBomb(b, dt); if (!b.v) b.t -= dt; if (b.t <= 0) explode(b); }
   if (S.box?.st === 'roll' && (S.box.t -= dt) <= 0) {
     const p = S.players[S.box.who], kinds = Object.keys(SPECIAL).filter(k => k !== p?.sp?.k), k = kinds[Math.floor(rnd(kinds.length))];
@@ -435,7 +569,7 @@ function step(dt) {
       const d = S.drops.find(d => Math.hypot(p.x - cx(d.c), p.z - cz(d.c)) < 1.4);
       if (d) {
         S.drops.splice(S.drops.indexOf(d), 1);
-        p[d.k] = Math.min(SHOP.find(s => s.k === d.k).max, p[d.k] + 1);
+        if (d.k === 'kick') p.kick = true; else p[d.k] = Math.min(SHOP.find(s => s.k === d.k).max, p[d.k] + 1);
       }
     } else if (p.st === 'down') {
       if (P.some(o => o.st === 'up' && o.rev && Math.hypot(o.x - p.x, o.z - p.z) < 2.8)) {
@@ -444,6 +578,7 @@ function step(dt) {
     }
   }
   const ups = P.filter(p => p.st === 'up');
+  if (S.cl) return stepClassic(ups, dt);
   if (ups.length < (S.vs ? 2 : 1)) {
     S.ph = 'over'; S.win = S.vs && ups[0] ? { id: ups[0].id, name: ups[0].name } : null; return;
   }
@@ -550,18 +685,19 @@ async function host() {
     c.on('data', m => {
       if (id) { if (conns[id]) conns[id].seen = performance.now(); return handle(S?.players[id], m); }
       if (m?.t !== 'hi' || !S) return;
+      const all = Object.values(S.players), bot = all.length > 3 && all.find(p => p.bot); if (bot) delete S.players[bot.id];      // people take a computer's seat
       const used = Object.values(S.players).map(p => p.col), col = [0, 1, 2, 3].find(i => !used.includes(i));
       if (col === undefined) { c.send({ t: 'full' }); return setTimeout(() => c.close(), 500); }
       id = 'p' + ids++;
       conns[id] = { c, seen: performance.now() };
       const p = S.players[id] = mkPlayer(id, String(m.name).slice(0, 14) || 'Player', col);
       if (S.ph !== 'lobby') freshPlayer(p);
-      if (S.vs && S.wave) p.st = 'dead';         // joined mid-match: watch until the next one
+      if (S.cl ? S.ph === 'play' : S.vs && S.wave) p.st = 'dead';         // joined mid-match: watch until the next one
     });
     c.on('close', () => drop(id));
   });
 }
-function drop(id) { if (!conns[id]) return; conns[id].c.close(); delete conns[id]; if (S) delete S.players[id]; }
+function drop(id) { if (!conns[id]) return; conns[id].c.close(); delete conns[id]; if (S) { delete S.players[id]; if (S.ph === 'lobby') seatBots(); } }
 async function join(want) {
   busy(true, 'Joining…');
   try { await loadPeer(); } catch { return leave("Couldn't load the online service. Check your connection."); }
@@ -631,18 +767,19 @@ const L = { x: 0, z: 0, yaw: 0, pitch: 0, tp: -1, bob: 0 };       // my own body
 const keys = {};
 let paused = false, noLock = false, everLocked = false;
 const playing = () => S && (S.ph === 'play' || S.ph === 'break') && !paused;
-const locked = () => noLock || document.pointerLockElement === $('#view');
+const above = () => !!(S?.cl && S.top && S.ph !== 'lobby');          // seen from above: no mouse look, so no need to capture the mouse
+const locked = () => noLock || above() || document.pointerLockElement === $('#view');
 function grab() {
-  document.activeElement?.blur(); audio();
+  document.activeElement?.blur(); audio(); if (above()) { paused = false; return; }
   const r = $('#view').requestPointerLock?.();
   r?.catch?.(() => { if (!everLocked) { noLock = true; paused = false; } });
 }
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) { everLocked = true; paused = false; }
-  else { paused = true; for (const k in keys) keys[k] = false; }
+  else if (!above()) { paused = true; for (const k in keys) keys[k] = false; }
 });
 addEventListener('mousemove', e => {
-  if (!playing() || !locked()) return;
+  if (!playing() || !locked() || above()) return;
   const k = .0022 * SET.sens; L.yaw -= clamp(e.movementX, -200, 200) * k;
   L.pitch = clamp(L.pitch - clamp(e.movementY, -200, 200) * k, -1.4, 1.4);
 });
@@ -661,7 +798,7 @@ addEventListener('keydown', e => {
     if (e.code === 'Enter') act({ t: 'ready' });
     if (e.code === 'KeyM') { muted = !muted; }
     if (/^Digit[1-4]$/.test(e.code)) act({ t: 'buy', k: +e.code[5] - 1 });
-    if (e.code === 'Escape' && noLock) paused = true;
+    if (e.code === 'Escape' && (noLock || above())) paused = true;
   }
   keys[e.code] = true;
 });
@@ -695,12 +832,12 @@ function audio() {
 }
 // How a sound at x,z reaches my ears: quieter and duller with distance and behind walls, left or right by direction.
 function hear(v) {
-  const dx = v.x - camera.position.x, dz = v.z - camera.position.z, d = Math.hypot(dx, dz); let blocked = 0;
-  if (S) for (let i = 1; i < 6; i++) if (S.grid[cell(camera.position.x + dx * i / 6, camera.position.z + dz * i / 6)] === WALL) blocked++;
+  const dx = v.x - L.x, dz = v.z - L.z, d = Math.hypot(dx, dz); let blocked = 0;
+  if (S && !above()) for (let i = 1; i < 6; i++) if (S.grid[cell(L.x + dx * i / 6, L.z + dz * i / 6)] === WALL) blocked++;
   const t = ac.currentTime;
   v.g.gain.setTargetAtTime(v.vol / (1 + d * d / 70) * (blocked ? .75 : 1), t, .03);
   v.f.frequency.setTargetAtTime(Math.max(350, 18000 * Math.exp(-d / 14) * .55 ** blocked), t, .03);
-  v.p.pan.setTargetAtTime(d > .3 ? (dx * Math.cos(L.yaw) - dz * Math.sin(L.yaw)) / d * .8 : 0, t, .03);
+  v.p.pan.setTargetAtTime(d > .3 ? (above() ? dx : dx * Math.cos(L.yaw) - dz * Math.sin(L.yaw)) / d * .8 : 0, t, .03);
 }
 function play(name, { x, z, vol = 1, rate = 1, loop = false, rev = .22, group, max } = {}) {
   if (!ac || !bank?.[name] || document.hidden && !loop) return null;
@@ -710,7 +847,7 @@ function play(name, { x, z, vol = 1, rate = 1, loop = false, rev = .22, group, m
   v.g.gain.value = x === undefined ? vol : 0; v.f.frequency.value = 18000;
   src.connect(v.f).connect(v.g).connect(v.p).connect(master);
   if (rev) { const s = ac.createGain(); s.gain.value = rev; v.p.connect(s).connect(verb); }
-  if (x !== undefined) { hear(v); v.g.gain.cancelScheduledValues(0); const d = Math.hypot(x - camera.position.x, z - camera.position.z); v.g.gain.setValueAtTime(vol / (1 + d * d / 70), ac.currentTime); }
+  if (x !== undefined) { hear(v); v.g.gain.cancelScheduledValues(0); const d = Math.hypot(x - L.x, z - L.z); v.g.gain.setValueAtTime(vol / (1 + d * d / 70), ac.currentTime); }
   v.stop = () => { v.g.gain.cancelScheduledValues(0); v.g.gain.setTargetAtTime(0, ac.currentTime, .02); src.stop(ac.currentTime + .15); live.delete(v); };
   src.onended = () => live.delete(v); live.add(v); src.start(); return v;
 }
@@ -732,7 +869,7 @@ renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene(), FOG = 0x1d3a35;
 scene.background = new THREE.Color(FOG); scene.fog = new THREE.FogExp2(FOG, .04);
-const camera = new THREE.PerspectiveCamera(78, 1, .05, 150); camera.rotation.order = 'YXZ'; scene.add(camera);
+const camera = new THREE.PerspectiveCamera(78, 1, .05, 250); camera.rotation.order = 'YXZ'; scene.add(camera);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -806,11 +943,11 @@ const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: 
 const pieces = (name, max) => MODELS.models[name].map((d, i) => { const m = instanced(partGeo(name, i), MAT[d.m], max); m.receiveShadow = true; return m; });
 const wallKinds = [pieces('wall_a', N * N), pieces('wall_b', N * N)], wallShade = instanced(box(C, 3.6, C), shadowOnly, N * N, true);
 function drawWalls(key, r) {
-  const all = [wallShade, ...wallKinds.flat()]; all.forEach(m => m.count = 0);
+  const all = [wallShade, ...wallKinds.flat()], tall = new THREE.Vector3(1, above() ? .5 : 1, 1); all.forEach(m => m.count = 0);     // low walls hide less from above
   for (let i = 0; i < key.length; i++) {
     if (key[i] !== '1' || reach(i) > r) continue;
-    put(wallShade, wallShade.count++, cx(i), 1.8, cz(i));
-    const h = (i * 2654435761 >>> 8) % 97; for (const m of wallKinds[h % 3 ? 0 : 1]) put(m, m.count++, cx(i), 0, cz(i), 1, (h % 4) * Math.PI / 2);
+    put(wallShade, wallShade.count++, cx(i), 1.8 * tall.y, cz(i), tall);
+    const h = (i * 2654435761 >>> 8) % 97; for (const m of wallKinds[h % 3 ? 0 : 1]) put(m, m.count++, cx(i), 0, cz(i), tall, (h % 4) * Math.PI / 2);
   }
   all.forEach(m => m.instanceMatrix.needsUpdate = true);
   floor.scale.setScalar((2 * r + 1) / N); for (const t of [floor.material.map, floor.material.normalMap]) t.repeat.setScalar(2 * r + 1);
@@ -819,26 +956,30 @@ const plainStone = new THREE.MeshLambertMaterial({ map: MAT.stone.map, color: 0x
 const crates = pieces('crate', N * N), crateShade = instanced(box(2.7, 2.5, 2.7), shadowOnly, N * N, true);
 const danger = instanced(new THREE.PlaneGeometry(C - .2, C - .2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .2, depthWrite: false }), N * N); danger.setColorAt(0, new THREE.Color());
 
-let shownGrid = '', shownWalls = '', shownR = START; const rubble = box(.7, .5, .5);
+let shownGrid = '', shownWalls = '', shownR = START, shownAbove = false; const rubble = box(.7, .5, .5);
 function syncGrid() {
   const key = S ? S.grid.join('') : demoGrid;
-  if (key === shownGrid) return;
-  const r = S ? S.r : START, walls = r + key.replace(/[^1]/g, '0');
+  if (key === shownGrid && shownAbove === above()) return; shownAbove = above();
+  const r = S ? S.r : START, walls = r + ' ' + above() + key.replace(/[^1]/g, '0');
   if (walls !== shownWalls) {
     drawWalls(key, r); shownWalls = walls;
-    if (r > shownR && S.ph === 'break') {                                    // the old outer wall comes down
+    if (r > shownR && S?.wave && S.ph === 'break') {                                    // the old outer wall comes down
       play('boom', { vol: 1.3, rate: .55, rev: .8 }); play('stomp', { vol: 1, rate: .5 }); if (!calm) shake = 1.3;
       for (let i = 0; i < key.length; i++) if (reach(i) === shownR && key[i] !== '1' && Math.hypot(cx(i) - L.x, cz(i) - L.z) < 45) {
         puff(cx(i), 1.8, cz(i), 14, { c0: 0x9aa39a, c1: 0x3a413c, s: .5, v: 5, up: 6, life: 1.4, g: 9, r: 1.2 });
         for (let k = 0; k < 3; k++) fling(new THREE.Mesh(rubble, plainStone), cx(i) + rnd(1, -1), rnd(3, .5), cz(i) + rnd(1, -1), 5, 5);
       }
     }
+    if (S?.cl && S.ph === 'play' && shownGrid.length === key.length) for (let i = 0; i < key.length; i++) if (key[i] === '1' && shownGrid[i] !== '1' && reach(i) < r) {
+      puff(cx(i), .5, cz(i), 18, { c0: 0x9aa39a, c1: 0x3a413c, s: .4, v: 7, up: 4, life: .8, g: 9, r: 1.4 }); play('stomp', { x: cx(i), z: cz(i), vol: 1, rate: .8 });
+      if (!calm) shake = Math.max(shake, .5 / (1 + Math.hypot(cx(i) - L.x, cz(i) - L.z) / 5));
+    }
     shownR = r;
   }
-  const all = [...crates, crateShade]; all.forEach(m => m.count = 0);
+  const all = [...crates, crateShade], tall = new THREE.Vector3(1, above() ? .6 : 1, 1); all.forEach(m => m.count = 0);
   for (let i = 0; i < key.length; i++) {
-    if (key[i] === '2') all.forEach(m => put(m, m.count++, cx(i), m === crateShade ? 1.25 : 0, cz(i), 1, (i * 7 % 4) * Math.PI / 2 + ((i * 7) % 5 - 2) * .025));
-    else if (shownGrid[i] === '2' && S && S.ph !== 'lobby') {
+    if (key[i] === '2') all.forEach(m => put(m, m.count++, cx(i), m === crateShade ? 1.25 * tall.y : 0, cz(i), tall, (i * 7 % 4) * Math.PI / 2 + ((i * 7) % 5 - 2) * .025));
+    else if (shownGrid[i] === '2' && S && S.ph !== 'lobby' && !waiting()) {
       puff(cx(i), 1.2, cz(i), 16, { c0: 0xa06f41, c1: 0x4a3019, s: .34, v: 5, up: 5, life: .9, g: 14 });
       for (let k = 0; k < 7; k++) fling(new THREE.Mesh(plank, MAT.wood), cx(i) + rnd(.9, -.9), rnd(2, .4), cz(i) + rnd(.9, -.9), 5, 6);
       play('crate', { x: cx(i), z: cz(i), vol: .9 });
@@ -943,10 +1084,11 @@ function playerModel(p) {
   g.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: g.tex, depthTest: false, fog: false })); g.sprite.scale.set(1.8, .45, 1); g.sprite.position.y = 2.45; g.add(g.sprite);
   return g;
 }
-const DROP = { bombs: '#ff8a2a', range: '#e2402c', spd: '#4fc3e8' }, DROPNAME = { bombs: 'Extra bomb', range: 'Longer blast', spd: 'Faster boots' };
+const DROP = { bombs: '#ff8a2a', range: '#e2402c', spd: '#4fc3e8', kick: '#8fdc3a' }, DROPNAME = { bombs: 'Extra bomb', range: 'Longer blast', spd: 'Faster boots', kick: 'Kick bombs' };
 const ringGeo = new THREE.RingGeometry(.55, .72, 32).rotateX(-Math.PI / 2);
 function dropModel(d) {
-  const g = new THREE.Group(); g.m = build('drop_' + d.k); g.add(g.m);
+  const g = new THREE.Group(); g.m = build('drop_' + (d.k === 'kick' ? 'spd' : d.k)); g.add(g.m);
+  if (d.k === 'kick') { const m = bombModel(); g.m.position.x = -.3; m.scale.setScalar(.55); m.position.set(.45, -.2, 0); g.m.add(m); }       // a boot next to a bomb
   g.add(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: DROP[d.k], transparent: true, opacity: .8, toneMapped: false, depthWrite: false }))); return g;
 }
 // Keeps on-screen models in step with a list in the game state.
@@ -1035,7 +1177,7 @@ const syncBombs = pool(b => {
   else { if (!g.hiss && !b.v) g.hiss = play(b.k === 'decoy' ? 'alarm' : 'fuse', { x: b.x, z: b.z, vol: b.k === 'decoy' ? .8 : .5, loop: true }); if (g.hiss) { g.hiss.x = b.x; g.hiss.z = b.z; } }
   if (b.k === 'decoy') { g.m.rotation.z = Math.sin(g.age * 70) * .09; return; }
   if (b.k === 'remote') return;
-  const s = 1 + Math.sin(g.age * (6 + g.age * 6)) * .06; g.scale.set(s, 2 - s, s);
+  const s = 1 + Math.sin(g.age * (6 + g.age * 6)) * .06, big = above() ? 1.7 : 1; g.scale.set(s * big, (2 - s) * big, s * big);
   V0.set(.115, .74, 0).applyMatrix4(g.m.matrixWorld);
   if (Math.random() < .7) puff(V0.x, V0.y, V0.z, 1, { c0: b.k === 'ice' ? 0xe8fbff : 0xffe08a, c1: b.k === 'ice' ? 0x4fa8d8 : 0xd0461a, s: .08, v: 1.4, up: 2.5, r: .02, life: .35, g: 5 });
 }, g => g.hiss?.stop());
@@ -1071,7 +1213,7 @@ const syncFlames = pool(f => {
   if (!calm) shake = Math.max(shake, 1.6 / (1 + Math.hypot(cx(f.c) - L.x, cz(f.c) - L.z) / 4));
   return new THREE.Group();
 }, () => {});
-const syncDrops = pool(dropModel, (g, d) => { g.position.set(cx(d.c), .05, cz(d.c)); g.m.position.y = .95 + Math.sin(g.age * 3) * .1; g.m.rotation.y = g.age * 1.6; g.children[1].scale.setScalar(1 + Math.sin(g.age * 4) * .08); });
+const syncDrops = pool(dropModel, (g, d) => { g.position.set(cx(d.c), .05, cz(d.c)); g.scale.setScalar(above() ? 2 : 1); g.m.position.y = .95 + Math.sin(g.age * 3) * .1; g.m.rotation.y = g.age * 1.6; g.children[1].scale.setScalar(1 + Math.sin(g.age * 4) * .08); });
 const syncPlayers = pool(playerModel, (g, p, dt) => {
   follow(g, p, dt); turn(g, p.yaw, dt);
   const q = g.p, s = Math.sin(g.ph), down = p.st === 'down'; stride(g, g.ph, down ? .1 : .75);
@@ -1079,7 +1221,9 @@ const syncPlayers = pool(playerModel, (g, p, dt) => {
   q.armL.rotation.x = s * .7; q.armR.rotation.x = -.75 - s * .15; q.foreL.rotation.x = -.45; q.foreR.rotation.x = -.95;
   if (stepped(g, dt) && !down) play('step', { x: p.x, z: p.z, vol: .5 });
   g.b.rotation.x = down ? -1.45 : 0; g.b.position.y = down ? .28 : Math.abs(s) * .04; g.visible = p.st !== 'dead';
-  g.sprite.material.depthTest = S.vs;            // in versus, names don't show through walls
+  g.scale.setScalar(above() ? 1.9 : 1); g.sprite.scale.set(...(above() ? [2.9, .72, 1] : [1.8, .45, 1]));
+  if (p.st === 'dead' && g.o && g.o.st !== 'dead') { puff(p.x, 1, p.z, 40, { c0: new THREE.Color(COLORS[p.col]).getHex(), c1: 0x2a1a12, s: .3, v: 7, up: 8, life: 1, g: 12 }); play('die', { x: p.x, z: p.z, vol: .8 }); }
+  g.sprite.material.depthTest = S.vs && !above();            // in versus, names don't show through walls
   const key = p.name + p.st + Math.round((p.rv || 0) * 20);
   if (g.key === key) return; g.key = key;
   const t = g.tag; t.clearRect(0, 0, 256, 64); t.font = '700 34px "Barlow Condensed",sans-serif'; t.textAlign = 'center'; t.lineWidth = 6; t.strokeStyle = '#000a';
@@ -1116,7 +1260,8 @@ const say = (t, sub = '') => { flash = t; flashSub = sub; flashT = sub ? 4 : 1.8
 function hud(p, dt) {
   if (changed('wave', S.wave)) { $('#wave svg').innerHTML = tally(S.wave); if (S.wave) play('wave', { vol: .8, rev: .5 }); }
   if (changed('sndPh', S.ph) && S.ph === 'break' && S.wave) play('clear', { vol: .6, rev: .5 });
-  set($('#left'), S.ph === 'play' ? `${S.left + S.zombies.length} zombies left` : 'Between waves');
+  const top = above(); $('#map').hidden = $('#dot').hidden = top; $('#hp').hidden = S.cl;
+  set($('#left'), S.cl ? S.ph !== 'play' ? `First to ${WINS} rounds` : S.tm > 0 ? `${Math.floor(S.tm / 60)}:${String(Math.floor(S.tm % 60)).padStart(2, 0)} left` : 'Sudden death' : S.ph === 'play' ? `${S.left + S.zombies.length} zombies left` : 'Between waves');
   $('#hp i').style.width = p.hp / p.max * 100 + '%'; $('#hp i').style.background = p.hp < 40 ? 'var(--blood)' : 'var(--rot)';
   const mine = S.bombs.filter(b => b.o === myId && !b.k).length, armed = S.bombs.some(b => b.o === myId && b.k === 'remote');
   if (changed('spec', armed + JSON.stringify(p.sp))) { const e = $('#special'); e.replaceChildren(); if (armed || p.sp) { el('kbd', 'Q ', e); el('span', armed ? 'Set off the remote bomb' : `${SPECIAL[p.sp.k].name} x${p.sp.n}`, e).style.color = SPECIAL[armed ? 'remote' : p.sp.k].color; } }
@@ -1127,29 +1272,31 @@ function hud(p, dt) {
     else if (S.wave && S.wave % 5 === 0 && S.ph !== 'over') say('Gravedigger down', '500 points for everyone');
   }
   if (changed('size', S.r) && S.r > START && S.ph === 'break') say('The map has grown', S.r === LARGEST ? 'This is as big as it gets. Look for new crates and the mystery box.' : 'Look for new crates and the mystery box in the new area.');
-  set($('#pts'), p.pts); set($('#stats'), `Bombs ${p.bombs - mine}/${p.bombs}   Blast ${p.range}   Speed ${p.spd + 1}`);
+  if (changed('sudden', S.cl && S.ph === 'play' && S.tm <= 0) && last.sudden) { say('Sudden death', 'The walls are closing in.'); play('wave', { vol: 1, rate: .7, rev: .6 }); }
+  set($('#pts'), S.cl ? `${p.win}/${WINS}` : p.pts); set($('#stats'), `Bombs ${p.bombs - mine}/${p.bombs}   Blast ${p.range}   Speed ${p.spd + 1}${S.cl && p.kick ? '   Kick' : ''}`);
   if (changed('hp' + p.st, Math.ceil(p.hp)) && p.hp < (last.hpv ?? 0) - 1) { $('#hurt').style.opacity = 1; play(p.st === 'up' ? 'hurt' : 'down', { vol: .9 }); }
   last.hpv = p.hp;
   $('#hurt').style.opacity = Math.max(p.st === 'up' ? (1 - p.hp / p.max) * .5 : p.st === 'down' ? .8 : 0, $('#hurt').style.opacity - dt * 1.5);
-  for (const k of ['bombs', 'range', 'spd']) if (p[k] > (last['s' + k] ?? p[k])) { say(DROPNAME[k]); play(S.ph === 'break' && last.shopOpen ? 'buy' : 'pickup', { vol: .6 }); }
+  for (const k of S.cl ? ['bombs', 'range', 'spd', 'kick'] : ['bombs', 'range', 'spd']) if (p[k] > (last['s' + k] ?? p[k])) { say(DROPNAME[k]); play(S.ph === 'break' && last.shopOpen ? 'buy' : 'pickup', { vol: .6 }); }
   if (p.max > (last.smax ?? p.max)) play('buy', { vol: .6 }); last.smax = p.max;
-  for (const k of ['bombs', 'range', 'spd']) last['s' + k] = p[k];
-  if (p.kos > (last.kos ?? 0)) { say(`Knockout +${KO_POINTS}`); play('ko', { vol: .8, rev: .4 }); }
+  for (const k of ['bombs', 'range', 'spd', 'kick']) last['s' + k] = p[k];
+  if (p.kos > (last.kos ?? 0)) { say(S.cl ? 'Knockout' : `Knockout +${KO_POINTS}`); play('ko', { vol: .8, rev: .4 }); }
   last.kos = p.kos;
 
   const others = Object.values(S.players);
-  if (changed('team', code + others.map(o => o.name + o.st + o.pts).join())) {
+  if (changed('team', code + others.map(o => o.name + o.st + o.pts + o.win).join())) {
     const t = $('#team'); t.replaceChildren();
-    if (code) el('span', `${S.vs ? 'Versus' : 'Co-op'}, lobby ${code}`, t).id = 'code';
-    if (others.length > 1) for (const o of others) { const r = el('div', undefined, t); el('b', undefined, r).style.background = COLORS[o.col]; el('span', `${o.name}  ${o.st === 'up' ? o.pts : o.st === 'down' ? 'needs a revive' : S.vs ? 'out' : 'back next wave'}`, r); }
+    if (code) el('span', `${S.cl ? 'Classic' : S.vs ? 'Versus' : 'Co-op'}, lobby ${code}`, t).id = 'code';
+    if (others.length > 1) for (const o of others) { const r = el('div', undefined, t); el('b', undefined, r).style.background = COLORS[o.col]; el('span', `${o.name}  ${S.cl ? `${o.win} won${o.st === 'dead' ? ', out' : ''}` : o.st === 'up' ? o.pts : o.st === 'down' ? 'needs a revive' : S.vs ? 'out' : 'back next wave'}`, r); }
   }
   let big = '', small = '';
   if (p.st === 'down') { big = 'You are down'; small = p.rv ? 'Being revived…' : `A teammate can revive you for ${Math.ceil(p.bleed)}s`; }
-  else if (p.st === 'dead') { big = 'You are out'; small = S.vs ? 'The last player standing wins' : 'You come back when this wave is cleared'; }
-  else if ((flashT -= dt) > 0) { big = flash; small = flashSub; }
+  else if (p.st === 'dead') { big = 'You are out'; small = S.cl ? 'You are back in the next round' : S.vs ? 'The last player standing wins' : 'You come back when this wave is cleared'; }
+  else if ((flashT -= dt) > 0 && !waiting()) { big = flash; small = flashSub; }
+  else if (waiting()) { big = !S.wave ? 'Get ready' : !S.last ? 'Nobody survived' : S.last.id === myId ? 'You win the round' : `${S.last.name} wins the round`; small = `Round ${S.wave + 1} starts in ${Math.max(1, Math.ceil(S.tm))}`; }
   else if (S.ph === 'break') { big = S.wave ? 'Wave cleared' : S.vs ? 'Last one standing wins' : 'Get ready'; small = `Next wave in ${Math.max(0, Math.ceil(S.tm))}s. Press Enter to start now.`; }
   set($('#msg .big'), big); set($('#msg p'), small);
-  const shop = S.ph === 'break' && S.wave > 0 && p.st === 'up'; $('#shop').hidden = !shop; last.shopOpen = shop;
+  const shop = S.ph === 'break' && !S.cl && S.wave > 0 && p.st === 'up'; $('#shop').hidden = !shop; last.shopOpen = shop;
   if (shop && changed('shop', S.wave + JSON.stringify([p.pts, p.buy, p.bombs, p.range, p.spd]))) {
     $('#shop').replaceChildren(...SHOP.map((it, i) => { const full = p[it.k] >= it.max, r = el('div'); r.className = full || p.pts < price(p, i) ? 'no' : ''; el('kbd', i + 1, r); el('span', it.name, r); el('span', full ? 'Full' : price(p, i), r); return r; }));
   }
@@ -1182,22 +1329,26 @@ function screens(p) {
   if (changed('screen', want)) for (const id of ['menu', 'lobby', 'pause', 'over']) $('#' + id).hidden = id !== want;
   $('#hud').hidden = !live; if (!live) $('#hurt').style.opacity = 0;
   if (want === 'lobby') {
-    const P = Object.values(S.players); set($('#lobbycode'), code);
-    set($('#lobbyinfo'), mode === 'host' ? 'Send this code to your friends. They can also join after you start.' : 'Waiting for the host to start.');
+    const P = Object.values(S.players), solo = mode === 'solo', seats = 4 - P.filter(p => !p.bot).length; set($('#lobbycode'), solo ? 'Classic' : code);
+    set($('#lobbytitle'), solo ? 'Against the computer' : 'Lobby code'); set($('#bleave'), solo ? 'Back to menu' : 'Leave lobby'); $('#modes').hidden = solo;
+    $('#bots').hidden = !S.cl; $('#bots').disabled = mode === 'client'; $(`#bots [value="${Math.min(S.bots, seats)}"]`).checked = true;
+    document.querySelectorAll('#bots input').forEach(i => { i.disabled = +i.value > seats; i.parentElement.hidden = solo && i.value === '0'; });
+    set($('#lobbyinfo'), solo ? "One hit and you're out. Upgrades are in the crates. First to 3 rounds wins." : mode === 'host' ? 'Send this code to your friends. They can also join after you start.' : 'Waiting for the host to start.');
     $('#bstart').hidden = mode === 'client'; $('#bstart').disabled = tooFew();
-    $('#modes').disabled = mode === 'client'; $(`#modes [value=${S.vs ? 'versus' : 'coop'}]`).checked = true;
-    set($('#need'), tooFew() ? 'Versus needs at least 2 players.' : '');
-    if (changed('lob', P.map(p => p.id + p.name).join())) $('#lobbylist').replaceChildren(...P.map(p => { const d = el('div', p.name + (p.id === 'p0' ? ' (host)' : '')); d.style.color = COLORS[p.col]; return d; }));
+    $('#modes').disabled = mode === 'client'; $(`#modes [value=${S.cl ? 'classic' : S.vs ? 'versus' : 'coop'}]`).checked = true;
+    $('#views').hidden = !S.cl; $('#views').disabled = mode === 'client'; $(`#views [value=${S.top ? 'top' : 'eyes'}]`).checked = true;
+    set($('#need'), tooFew() ? `${S.cl ? 'Classic' : 'Versus'} needs at least 2 players.${S.cl ? ' Add a computer opponent or wait for a friend.' : ''}` : '');
+    if (changed('lob', P.map(p => p.id + p.name + p.col).join())) $('#lobbylist').replaceChildren(...P.map(p => { const d = el('div', p.name + (p.id === 'p0' ? ' (host)' : '')); d.style.color = COLORS[p.col]; return d; }));
   }
-  if (want === 'pause') { set($('#ptitle'), mode === 'solo' ? 'Paused' : 'Game is running'); set($('#pinfo'), mode === 'solo' ? 'The zombies will wait.' : 'It keeps going for everyone while you are here.'); }
+  if (want === 'pause') { $('#keyscl').hidden = !S.cl; $('#keysz').hidden = S.cl; $('#keyscl span').hidden = above(); set($('#ptitle'), mode === 'solo' ? 'Paused' : 'Game is running'); set($('#pinfo'), mode === 'solo' ? S.cl ? 'Your opponents will wait.' : 'The zombies will wait.' : 'It keeps going for everyone while you are here.'); }
   if (want === 'over') { $('#bagain').hidden = mode === 'client'; $('#bagain').disabled = tooFew(); }
   if (want === 'over' && changed('res', S)) {
     set($('#otitle'), !S.vs ? 'Everyone is down' : !S.win ? 'Nobody survived' : S.win.id === myId ? 'You win' : `${S.win.name} wins`);
-    set($('#otext'), S.vs && !S.wave ? 'It was over before the first wave.' : S.vs ? `The match ended in wave ${S.wave}.` : `You made it to wave ${S.wave}.`);
-    $('#blobby').hidden = mode !== 'host';
+    set($('#otext'), S.cl ? `The match took ${S.wave} rounds.` : S.vs && !S.wave ? 'It was over before the first wave.' : S.vs ? `The match ended in wave ${S.wave}.` : `You made it to wave ${S.wave}.`);
+    $('#blobby').hidden = mode !== 'host' && !(mode === 'solo' && S.cl); set($('#blobby'), mode === 'solo' ? 'Change settings' : 'Back to lobby');
     const row = (tag, vals) => { const r = el('tr'); vals.forEach(v => el(tag, v, r)); return r; }, vs = S.vs;
-    $('#over thead').replaceChildren(row('th', ['Player', ...(vs ? ['Knockouts'] : []), 'Zombies', 'Points left']));
-    $('#over tbody').replaceChildren(...Object.values(S.players).map(p => row('td', [p.name, ...(vs ? [p.kos] : []), p.kills, p.pts])));
+    $('#over thead').replaceChildren(row('th', S.cl ? ['Player', 'Rounds won', 'Knockouts'] : ['Player', ...(vs ? ['Knockouts'] : []), 'Zombies', 'Points left']));
+    $('#over tbody').replaceChildren(...Object.values(S.players).map(p => row('td', S.cl ? [p.name, p.win, p.kos] : [p.name, ...(vs ? [p.kos] : []), p.kills, p.pts])));
   }
 }
 
@@ -1208,14 +1359,16 @@ function frame(now) {
   const dt = clamp((now - clock.t) / 1000, .001, .05); clock.t = now;
   const p = me();
   screens(p); syncGrid();
-  const ingame = p && S.ph !== 'lobby';
+  const ingame = p && S.ph !== 'lobby', top = !!ingame && above();
+  if (changed('view', top)) { camera.fov = top ? 40 : 78; camera.updateProjectionMatrix(); scene.fog.density = top ? 0 : .04; }
   if (ingame) {
-    if (p.tp !== L.tp) { L.x = p.x; L.z = p.z; L.tp = p.tp; L.pitch = 0; camera.position.y = 1.65; }
+    if (p.tp !== L.tp) { L.x = p.x; L.z = p.z; L.tp = p.tp; L.pitch = 0; camera.position.y = 1.65; if (S.cl) L.yaw = p.z < HALF ? Math.PI : 0; }     // classic starts in a corner: face the arena
     let f = 0, r = 0;
-    if (playing() && p.st === 'up') {
+    if (playing() && p.st === 'up' && !waiting()) {
       f = !!(keys.KeyW || keys.ArrowUp) - !!(keys.KeyS || keys.ArrowDown); r = !!(keys.KeyD || keys.ArrowRight) - !!(keys.KeyA || keys.ArrowLeft);
-      const n = Math.hypot(f, r) || 1, v = (5 + p.spd * .55) * (p.slow > 0 ? .5 : 1) * dt / n, s = Math.sin(L.yaw), c = Math.cos(L.yaw);
+      const n = Math.hypot(f, r) || 1, v = (5 + p.spd * .55) * (p.slow > 0 ? .5 : 1) * dt / n, yaw = top ? 0 : L.yaw, s = Math.sin(yaw), c = Math.cos(yaw);
       const mx = (-s * f + c * r) * v, mz = (-c * f - s * r) * v, sideways = Math.abs(mx) > Math.abs(mz), sx = sideways ? Math.sign(mx) : 0, sz = sideways ? 0 : Math.sign(mz);
+      if (top && (f || r)) L.yaw = Math.atan2(-mx, -mz);
       slide(L, mx, mz, .45, S.bombs);
       const b = (sx || sz) && now - lastKick > 250 && S.bombs.find(b => lying(b) && !touches(L.x, L.z, .45, b.c) && touches(L.x + sx * .25, L.z + sz * .25, .45, b.c));
       if (b) { lastKick = now; act({ t: 'kick', i: b.i, d: sx + sz * N }); }
@@ -1226,21 +1379,27 @@ function frame(now) {
     const eye = { up: 1.65, down: .5, dead: 13 }[p.st];
     camera.position.set(L.x, camera.position.y + (eye + Math.sin(L.bob) * .045 - camera.position.y) * (1 - Math.exp(-12 * dt)), L.z);
     camera.rotation.set(L.pitch + rnd(.03, -.03) * shake, L.yaw + rnd(.03, -.03) * shake, p.st === 'down' ? .35 : 0);
+    if (top) {                                                       // the whole arena, slightly from the front
+      const far = (ARENA + 1.2) * C / Math.tan(Math.PI / 9) / Math.min(1, camera.aspect), a = 1.2;
+      camera.position.set(HALF, far * Math.sin(a), HALF + far * Math.cos(a)); camera.lookAt(HALF, 0, HALF);
+      camera.rotation.x += rnd(.004, -.004) * shake; camera.rotation.z += rnd(.004, -.004) * shake;
+    }
     const has = p.st === 'up' && S.bombs.filter(b => b.o === myId).length < p.bombs;
     handY += ((has ? 0 : -.6) - handY) * (1 - Math.exp(-12 * dt));
     hand.position.set(.34 + Math.sin(L.bob / 2) * .012, -.36 + handY + Math.abs(Math.cos(L.bob / 2)) * .012, -.68); hand.rotation.set(.12, -.12, 0); dressHand(COLORS[p.col]);
-    hud(p, dt); minimap();
+    hud(p, dt); if (!top) minimap();
   } else {
     const a = now / 14000; camera.position.set(HALF + Math.sin(a) * 25, 13, HALF + Math.cos(a) * 25); camera.lookAt(HALF, 0, HALF);
     L.tp = -1;
   }
-  hand.visible = !!ingame; torch.visible = !!ingame;
-  const room = ((ingame ? S.r : START) - START) * C, follow = v => HALF + clamp(Math.round((v - HALF) / 6) * 6, -room, room);   // shadows reach 42 m, so they follow you on bigger maps
+  hand.visible = torch.visible = !!ingame && !top;
+  const room = Math.max(0, (ingame ? S.r : START) - START) * C, follow = v => HALF + clamp(Math.round((v - HALF) / 6) * 6, -room, room);   // shadows reach 42 m, so they follow you on bigger maps
   moon.target.position.set(follow(camera.position.x), 0, follow(camera.position.z)); moon.position.copy(moon.target.position).add(V0.set(-24, 42, -15)); disc.position.copy(moon.target.position).add(V0.set(-60, 62, -40));
   const W = ingame ? S : { zombies: [], bombs: [], flames: [], drops: [], players: {}, box: null };
   syncZombies(W.zombies, dt); syncBombs(W.bombs, dt); syncFlames(W.flames, dt); syncDrops(W.drops, dt); syncBox(W.box, now, dt);
-  syncPlayers(Object.values(W.players).filter(o => o.id !== myId), dt);
+  syncPlayers(Object.values(W.players).flatMap(o => o.id !== myId ? [o] : top ? [{ ...o, x: L.x, z: L.z, yaw: L.yaw }] : []), dt);
   danger.count = 0; const cells = new Map(); for (const b of W.bombs) if (!b.v) for (const c of blastCells(S.grid, b.c, b.range)) if (cells.get(c) !== 0xff5a1a) cells.set(c, b.k === 'ice' ? 0x3ab4ff : 0xff5a1a);
+  if (W.cl && W.ph === 'play' && W.tm < 1.5) for (const c of SPIRAL.slice(W.sd, W.sd + 4)) cells.set(c, 0xffe14a);          // where the next walls land
   for (const [c, col] of cells) { danger.setColorAt(danger.count, COL.set(col)); put(danger, danger.count++, cx(c), .03, cz(c)); } danger.instanceMatrix.needsUpdate = true; if (danger.instanceColor) danger.instanceColor.needsUpdate = true; danger.material.opacity = .2 + Math.sin(now / 70) * .08;
   const glow = [...W.flames.map(f => [cx(f.c), 2, cz(f.c), f.ice ? 45 : 260, f.ice ? 0x6fd0ff : 0xff8a2a]), ...W.bombs.map(b => [b.x, b.y + 1.3, b.z, 22 + rnd(8), b.k === 'ice' ? 0x6fd0ff : 0xff8a2a]), ...(W.box ? [[cx(W.box.c), 1.8, cz(W.box.c), W.box.st === 'roll' ? 20 : 9, 0xffb63a]] : [])].slice(0, 4);
   lamps.forEach((l, i) => { const g = glow[i]; l.intensity = g ? g[3] : 0; if (g) { l.position.set(g[0], g[1], g[2]); l.color.set(g[4]); } });
@@ -1260,15 +1419,18 @@ $('#fjoin').onsubmit = e => {
   /^[A-Z]{5}$/.test(c) ? join(c) : $('#err').textContent = 'A lobby code is 5 letters.';
 };
 $('#bstart').onclick = $('#bagain').onclick = () => { startGame(); grab(); };
-$('#modes').onchange = e => { if (mode === 'host') S.vs = e.target.value === 'versus'; };
-$('#blobby').onclick = () => { const { players, vs } = S; S = newState('lobby', vs); S.players = players; };
+$('#modes').onchange = e => { if (mode === 'host') { S.vs = e.target.value !== 'coop'; S.cl = e.target.value === 'classic'; seatBots(); } };
+$('#bots').onchange = e => { if (mode !== 'client') { S.bots = +e.target.value; seatBots(); } };
+$('#bbots').onclick = () => { audio(); beLocal('solo'); S.vs = S.cl = true; S.bots = 3; seatBots(); };
+$('#views').onchange = e => { if (mode !== 'client') S.top = e.target.value === 'top'; };
+$('#blobby').onclick = () => { const { players } = S; S = newState('lobby', S); S.players = players; };
 $('#bresume').onclick = () => { if (noLock) paused = false; else grab(); };
 document.querySelectorAll('.bset').forEach(b => b.onclick = () => $('#settings').showModal());
 $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.low = $('#slow').checked; applySettings(); };
 applySettings();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, SET, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, SPIRAL, SET, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
