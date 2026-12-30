@@ -124,6 +124,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <h2>Settings</h2>
   <label><div>Mouse sensitivity <output id="osens"></output></div><input type="range" id="ssens" min="0.2" max="3" step="0.1"></label>
   <label><div>Volume <output id="ovol"></output></div><input type="range" id="svol" min="0" max="100" step="5"></label>
+  <label><div>Music <output id="omus"></output></div><input type="range" id="smus" min="0" max="100" step="5"></label>
   <label class="check"><input type="checkbox" id="slow"><span>Low quality<br><small>Turns off shadows and fine detail. Use it if the game stutters.</small></span></label>
   <button class="go">Done</button>
 </form></dialog>
@@ -750,11 +751,11 @@ new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)']))
 addEventListener('beforeunload', () => peer?.destroy());
 
 /* ============================ SETTINGS ============================ */
-const SET = { sens: 1, vol: 80, low: false };
-try { const o = JSON.parse(localStorage.dfSettings || '{}'); SET.sens = clamp(+o.sens || 1, .2, 3); SET.vol = clamp(Number.isFinite(o.vol) ? o.vol : 80, 0, 100); SET.low = !!o.low; } catch {}
+const SET = { sens: 1, vol: 80, mus: 50, low: false };
+try { const o = JSON.parse(localStorage.dfSettings || '{}'); SET.sens = clamp(+o.sens || 1, .2, 3); SET.vol = clamp(Number.isFinite(o.vol) ? o.vol : 80, 0, 100); SET.mus = clamp(Number.isFinite(o.mus) ? o.mus : 50, 0, 100); SET.low = !!o.low; } catch {}
 function applySettings() {
-  $('#ssens').value = SET.sens; $('#svol').value = SET.vol; $('#slow').checked = SET.low;
-  $('#osens').textContent = SET.sens.toFixed(1); $('#ovol').textContent = SET.vol + '%';
+  $('#ssens').value = SET.sens; $('#svol').value = SET.vol; $('#smus').value = SET.mus; $('#slow').checked = SET.low;
+  $('#osens').textContent = SET.sens.toFixed(1); $('#ovol').textContent = SET.vol + '%'; $('#omus').textContent = SET.mus + '%';
   renderer.setPixelRatio(SET.low ? Math.min(devicePixelRatio, 1) * .75 : Math.min(devicePixelRatio, 1.5)); resize();
   moon.castShadow = !SET.low; lamps[2].visible = lamps[3].visible = !SET.low;
   for (const m of [...wallKinds.flat(), ...crates]) m.visible = !SET.low;      // low quality draws plain textured blocks instead
@@ -807,7 +808,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 /* ============================ SOUND ============================ */
 // The sounds themselves are made in sounds.js. This part places them in the world.
-let ac, muted = false, master, verb, bank = null, raw = null, wind = null; const live = new Set();
+let ac, muted = false, master, verb, bank = null, raw = null, music = []; const live = new Set();
 { // made in the background so the menu never stutters
   const w = new Worker(URL.createObjectURL(new Blob([`postMessage((${makeSounds})(44100))`])));
   w.onmessage = e => { raw = e.data; w.terminate(); loadBank(); };
@@ -815,7 +816,7 @@ let ac, muted = false, master, verb, bank = null, raw = null, wind = null; const
 function loadBank() {                                    // needs both the finished sounds and a first click
   if (bank || !raw || !ac) return;
   bank = {}; for (const k in raw) bank[k] = raw[k].map(d => { const b = ac.createBuffer(1, d.length, 44100); b.copyToChannel(d, 0); return b; });
-  raw = null; wind = play('wind', { vol: 0, loop: true, rev: 0 });
+  raw = null; music = ['calm', 'beat'].map(k => play(k, { vol: 0, loop: true, rev: 0 }));      // started together, so they stay in step
 }
 function audio() {
   if (!ac) {
@@ -856,7 +857,8 @@ function updateSound(p, dt) {
   if (!ac) return;
   master.gain.setTargetAtTime(muted ? 0 : .85 * (SET.vol / 100) ** 1.5 * 1.4, ac.currentTime, .05);
   for (const v of live) if (v.x !== undefined) hear(v);
-  wind?.g.gain.setTargetAtTime(p && S.ph !== 'lobby' ? .5 : .25, ac.currentTime, .5);
+  const fight = p && S.ph === 'play', loud = (SET.mus / 50) ** 1.5;             // drums and bass join in during the action; sudden death speeds it all up
+  music.forEach((v, i) => { v?.g.gain.setTargetAtTime(loud * (i ? fight ? .36 : 0 : fight ? .24 : .3), ac.currentTime, fight ? .15 : .8); v?.src.playbackRate.setTargetAtTime(fight && S.cl && S.tm <= 0 ? 1.15 : 1, ac.currentTime, .3); });
   if (!p || S.ph === 'lobby' || S.ph === 'over') return;
   const n = Math.floor(L.bob / Math.PI); if (n !== myStep) { myStep = n; play('step', { vol: .32, rev: .08 }); }
   if (p.st !== 'dead' && p.hp < 45 && (beat -= dt) <= 0) { beat = .55 + p.hp / 90; play('heart', { vol: .9, rev: 0 }); }
@@ -1258,7 +1260,7 @@ const changed = (k, v) => last[k] !== v && (last[k] = v, true);
 let flash = '', flashSub = '', flashT = 0;
 const say = (t, sub = '') => { flash = t; flashSub = sub; flashT = sub ? 4 : 1.8; };
 function hud(p, dt) {
-  if (changed('wave', S.wave)) { $('#wave svg').innerHTML = tally(S.wave); if (S.wave) play('wave', { vol: .8, rev: .5 }); }
+  if (changed('wave', S.wave)) $('#wave svg').innerHTML = tally(S.wave);
   if (changed('sndPh', S.ph) && S.ph === 'break' && S.wave) play('clear', { vol: .6, rev: .5 });
   const top = above(); $('#map').hidden = $('#dot').hidden = top; $('#hp').hidden = S.cl;
   set($('#left'), S.cl ? S.ph !== 'play' ? `First to ${WINS} rounds` : S.tm > 0 ? `${Math.floor(S.tm / 60)}:${String(Math.floor(S.tm % 60)).padStart(2, 0)} left` : 'Sudden death' : S.ph === 'play' ? `${S.left + S.zombies.length} zombies left` : 'Between waves');
@@ -1272,7 +1274,7 @@ function hud(p, dt) {
     else if (S.wave && S.wave % 5 === 0 && S.ph !== 'over') say('Gravedigger down', '500 points for everyone');
   }
   if (changed('size', S.r) && S.r > START && S.ph === 'break') say('The map has grown', S.r === LARGEST ? 'This is as big as it gets. Look for new crates and the mystery box.' : 'Look for new crates and the mystery box in the new area.');
-  if (changed('sudden', S.cl && S.ph === 'play' && S.tm <= 0) && last.sudden) { say('Sudden death', 'The walls are closing in.'); play('wave', { vol: 1, rate: .7, rev: .6 }); }
+  if (changed('sudden', S.cl && S.ph === 'play' && S.tm <= 0) && last.sudden) { say('Sudden death', 'The walls are closing in.'); play('down', { vol: .8, rev: .6 }); }
   set($('#pts'), S.cl ? `${p.win}/${WINS}` : p.pts); set($('#stats'), `Bombs ${p.bombs - mine}/${p.bombs}   Blast ${p.range}   Speed ${p.spd + 1}${S.cl && p.kick ? '   Kick' : ''}`);
   if (changed('hp' + p.st, Math.ceil(p.hp)) && p.hp < (last.hpv ?? 0) - 1) { $('#hurt').style.opacity = 1; play(p.st === 'up' ? 'hurt' : 'down', { vol: .9 }); }
   last.hpv = p.hp;
@@ -1426,7 +1428,7 @@ $('#views').onchange = e => { if (mode !== 'client') S.top = e.target.value === 
 $('#blobby').onclick = () => { const { players } = S; S = newState('lobby', S); S.players = players; };
 $('#bresume').onclick = () => { if (noLock) paused = false; else grab(); };
 document.querySelectorAll('.bset').forEach(b => b.onclick = () => $('#settings').showModal());
-$('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.low = $('#slow').checked; applySettings(); };
+$('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; applySettings(); };
 applySettings();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 

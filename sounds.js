@@ -69,6 +69,47 @@ globalThis.makeSounds = rate => {
     return hit(d, .8);
   };
 
+  // Background music: one 16-bar horror tune, in two layers of exactly the same length.
+  // calm = drone, sour chords, a broken music box, a bell and nervous strings (always on); beat = heartbeat, creeping bass and metal (on top during the action).
+  function music() {
+    const beat = 60 / 88, n = Math.round(64 * beat * rate), calm = new Float32Array(n), drums = new Float32Array(n), made = {}, hz = m => 440 * 2 ** ((m - 69) / 12);
+    const put = (d, b, vol, at) => { for (let i = 0, o = Math.round(at * beat * rate); i < b.length; i++) d[(o + i) % n] += b[i] * vol; };      // tails run on into the start, so it loops cleanly
+    const saw = (f, p = R()) => () => (p = (p + f / rate) % 1) * 2 - 1;
+    const ends = (d, a, z) => env(d, t => Math.min(1, t / a, (d.length / rate - t) / z));
+    const box = m => { const f = hz(m) * R(1.006, .99); return buf(2.2, t => { const w = TAU * f * (t + .012 * Math.sin(TAU * 3.1 * t) / 19); return (Math.sin(w) + .3 * Math.sin(2.02 * w) * Math.exp(-t / .3) + .2 * Math.sin(5.4 * w) * Math.exp(-t / .06)) * pulse(t, .004, .55) * Math.min(1, (2.2 - t) / .3); }); };   // every note a little out of tune
+    const bass = m => made['s' + m] ??= ends(filt(buf(.4, saw(hz(m), 0)), 'lp', t => 180 + 900 * Math.exp(-t / .07), 1.6), .005, .25);
+    const pluck = m => made['p' + m] ??= env(filt(buf(.3, saw(hz(m), 0)), 'bp', 1400, 1.2), t => pulse(t, .002, .05) * Math.min(1, (.3 - t) / .05));
+    const strings = (notes, L, bend = 0) => {                                               // bows trembling on neighbouring notes
+      const d = buf(L); for (const m of notes) { let p = R(); add(d, buf(L, t => (p = (p + hz(m + bend * (t / L) ** 2) / rate) % 1) * 2 - 1)); }
+      return env(filt(d, 'bp', 1500, .5), t => Math.sin(Math.PI * t / L) ** 2 * (.6 + .4 * Math.sin(TAU * 8.5 * t)));
+    };
+    // each line is two bars: bass note, chord, then the melody as beat, note, beat, note...
+    [[45, [52, 57, 60], [0, 76, 1, 77, 2, 76, 4, 72, 5, 71, 6, 69]], [41, [53, 56, 60], [0, 80, 2, 77, 4, 72, 6, 68]],
+      [45, [52, 57, 60], [0, 76, 1, 77, 2, 76, 4, 81, 6, 76]], [39, [51, 54, 57], [0, 75, 2, 78, 4, 81, 6, 75]],
+      [45, [52, 57, 60], [0, 76, 1, 77, 2, 76, 4, 72, 5, 71, 6, 69]], [46, [53, 58, 62], [0, 70, 1.5, 74, 3, 77, 6, 70]],
+      [39, [51, 54, 57], [0, 84, 2, 81, 4, 78, 6, 75]], [40, [52, 56, 65], [0, 76, 1, 77, 2, 76, 4, 71, 5, 68]]].forEach(([root, chord, tune], c) => {
+      const at = c * 8, L = 8 * beat + 1.2, pad = buf(L);
+      for (const m of chord) for (const off of [.993, 1.006]) add(pad, buf(L, saw(hz(m) * off)));
+      put(calm, ends(filt(pad, 'lp', t => 330 + 330 * Math.sin(Math.PI * t / L) ** 2, 1), 1.1, 1.2), .085, at);
+      for (let i = 0; i < tune.length; i += 2) { const b = box(tune[i + 1]); [[0, .3], [1, .1], [2, .05]].forEach(([d, v]) => put(calm, b, v, at + tune[i] + d)); }
+      if (c % 2 === 0) put(calm, ends(bell(110, 5), .004, .5), .16, at);                      // a church bell far off
+      if (c % 4 === 3) put(calm, strings([81, 82, 87], L), .16, at);
+      for (let i = 0; i < 16; i++) put(drums, bass(root + [0, 0, 1, 0, 0, 0, 1, -1][i % 8]), i % 4 ? .5 : .7, at + i / 2);                  // creeps a half step up and down
+      for (let i = 0; i < 32; i++) if (i % 8 !== 7) put(drums, pluck(root + 36 + (i % 4 === 2 ? 1 : 0)), i % 4 ? .16 : .3, at + i / 4);       // a clock that won't stop
+      if (c % 4 === 3) put(drums, strings([69, 70, 75], L, 12), .3, at);                       // a scream that keeps rising
+    });
+    const long = n / rate + 1, drone = buf(long); for (const f of [55, 55.45, 82.1]) add(drone, buf(long, saw(Math.round(f * n / rate) * rate / n)));      // whole number of waves, so it loops too
+    put(calm, filt(drone, 'lp', 210, .8).slice(-n), .1, 0);                              // skip the first second, while the filter settles
+    const thump = k => buf(.3, t => Math.sin(TAU * (48 * k * t + 3.2 * (1 - Math.exp(-t / .035)))) * pulse(t, .004, .08) * Math.min(1, (.3 - t) / .05)), lub = thump(1), dub = thump(1.25);
+    const clank = ends(drive(add(ring(1.3, [[311, 1, .3], [523, .8, .22], [857, .7, .16], [1390, .5, .1], [2210, .3, .05]]), env(filt(hiss(.2), 'hp', 2500), t => Math.exp(-t / .02)), .8), 1.4), .001, .3);
+    for (let bar = 0; bar < 16; bar++) {
+      for (const b of [0, 2]) { put(drums, lub, .95, bar * 4 + b); put(drums, dub, .65, bar * 4 + b + .4); }
+      if (bar % 2) put(drums, clank, .3, bar * 4 + 3); if (bar % 8 === 7) for (let i = 0; i < 6; i++) put(drums, dub, .3 + i * .1, bar * 4 + 2.5 + i / 4);
+    }
+    for (const d of [calm, drums]) { let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) d[i] *= .6 / m; }
+    return { calm: [calm], beat: [drums] };
+  }
+
   return {
     boom: times(3, () => {
       const L = 2.8, d = buf(L); let ph = 0; const top = R(120, 95);
@@ -140,11 +181,6 @@ globalThis.makeSounds = rate => {
     heart: [hit(add(buf(.5, t => Math.sin(TAU * (62 * t - 40 * t * t)) * pulse(t, .012, .05)), buf(.3, t => Math.sin(TAU * (74 * t - 60 * t * t)) * pulse(t, .01, .04)), .7, .17), .9)],
     pickup: [(() => { const d = buf(.9); add(d, crack(2600, .01), .5); [523, 784, 1047].forEach((f, i) => add(d, ring(.7, [[f, 1, .16], [f * 2.01, .35, .09], [f * 3.98, .12, .05]]), .7, .03 + i * .065)); return hit(d, .75, .15); })()],
     buy: [(() => { const d = buf(1.1); for (let i = 0; i < 5; i++) add(d, crack(R(3200, 2000), .006), .7, i * .035); add(d, ring(.3, [[240, 1, .05], [610, .6, .06], [1420, .4, .04]]), .9, .19); [659, 988].forEach((f, i) => add(d, ring(.8, [[f, 1, .2], [f * 2, .3, .1], [f * 4.1, .1, .05]]), .6, .22 + i * .08)); return hit(d, .75, .2); })()],
-    wave: [(() => {
-      const L = 4.6, d = buf(L);                                                            // far-off siren of brass under a cracked church bell
-      for (const f of [55, 55.4, 65.3, 82.2]) { let p = R(); const o = buf(L, t => { p = (p + f * (1 + .012 * Math.sin(TAU * 4.6 * t) * Math.min(1, t / 2)) / rate) % 1; return p * 2 - 1; }); add(d, filt(o, 'lp', t => 90 + 950 * Math.sin(Math.PI * Math.min(1, t / L)) ** 1.5, 1.1), .5); }
-      env(d, t => Math.min(1, t / .5) * Math.min(1, (L - t) / 1.6)); add(d, bell(196, L, 1.3), .42); add(d, bell(185, 3, 1.1), .36, 1.35); return done(drive(d, 1.1), .85, .002, .5);
-    })()],
     clear: [(() => { const d = buf(3.4); [[220, 0], [261.6, .16], [329.6, .32], [440, .5]].forEach(([f, at]) => add(d, bell(f, 2.8, .9), .4, at)); return done(d, .7, .002, .6); })()],
     ko: [(() => { const d = buf(1.8); add(d, buf(.6, t => Math.sin(TAU * (58 * t - 18 * t * t)) * pulse(t, .003, .18)), 1.5); add(d, bell(294, 1.7, .6), .5); add(d, bell(440, 1.5, .6), .5, .11); return hit(drive(d, 1.3), .85, .4); })()],
     down: [(() => { const L = 2.2, d = buf(L); let p = 0; add(d, buf(L, t => { p += (38 + 130 * Math.exp(-t / .5)) / rate; return Math.sin(TAU * p) * pulse(t, .01, .7); }), 1); add(d, bell(110, L, .8), .5); add(d, env(filt(hiss(L), 'lp', 500), t => pulse(t, .02, .4)), .8); return done(drive(d, 1.4), .85, .003, .4); })()],
@@ -166,9 +202,6 @@ globalThis.makeSounds = rate => {
       const s = R(3.4, 3), p = R(44, 38), d = voice({ sec: s, pitch: [[0, p], [s * .25, p * 1.8], [s * .7, p * 1.5], [s, p * .7]], rough: .75, growl: 15, breath: .9, grit: 5, shape: [[0, 0], [.25, 1], [s * .7, .9], [s, 0]], mouth: [[[[0, 220], [s * .4, 420], [s, 240]], 2.5, 1.3], [[[0, 540], [s * .4, 760], [s, 480]], 4, .9], [[[0, 1600], [s, 1500]], 5, .35]] });
       add(d, buf(s, t => Math.sin(TAU * 33 * t + 2 * Math.sin(TAU * 5 * t)) * Math.sin(Math.PI * t / s)), .8); add(d, crack(500, .05), .7, .1); return done(drive(d, 1.4), .95, .02, .2);
     }),
-    wind: [(() => {
-      const L = 11, a = filt(hiss(L), 'bp', t => 330 + 140 * Math.sin(t * .9) + 70 * Math.sin(t * 2.3), 1.8), b = filt(hiss(L), 'lp', 130), d = buf(L);
-      add(d, env(a, t => .5 + .35 * Math.sin(t * .7 + 1) + .15 * Math.sin(t * 1.9)), 1); add(d, b, 1.6); add(d, buf(L, t => (Math.sin(TAU * 41 * t) + .8 * Math.sin(TAU * 41.35 * t) + .3 * Math.sin(TAU * 61.7 * t)) * .05), 1); return loop(d, 9, .5);
-    })()],
+    ...music(),
   };
 };
