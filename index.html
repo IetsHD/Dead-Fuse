@@ -92,7 +92,7 @@ label{color:var(--dim);display:grid;gap:4px}
 .pick input{position:absolute;opacity:0;width:100%;height:100%;inset:0;cursor:inherit}
 .pick label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
 .pick p{grid-column:1/-1;color:var(--dim)}
-#modes{grid-template-columns:repeat(3,1fr)}
+#modes,#hard{grid-template-columns:repeat(3,1fr)}
 #maps{grid-template-columns:repeat(5,1fr)}
 #skill{grid-template-columns:repeat(3,auto)}
 .two{display:grid;grid-template-columns:2fr 3fr;gap:14px}
@@ -102,7 +102,19 @@ label{color:var(--dim);display:grid;gap:4px}
 #bots{grid-auto-flow:column;grid-auto-columns:1fr}
 .pick[hidden],.pick label[hidden]{display:none}
 .pick label:has([disabled]){opacity:.45;cursor:default}
-#need:empty,#best:empty,#obest:empty{display:none}
+#need:empty,#best:empty,#obest:empty,#oxp:empty{display:none}
+#looks{width:min(820px,94vw);max-height:94vh;overflow:auto}
+#looks .pick{grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}
+#looks .pick label{display:grid;gap:4px;justify-items:center;align-content:center;text-align:center;font-weight:700;line-height:1.1;font-size:17px;min-height:58px;padding:8px 4px}
+#looks .pick i{width:24px;height:24px;border-radius:50%;box-shadow:inset -5px -5px 8px #0008,inset 3px 3px 5px #fff5}
+#looks small{font-weight:500}
+#lvl{font-weight:700;color:var(--fire);font-size:24px}
+#lvlinfo{color:var(--dim)}
+progress{width:100%;height:10px;appearance:none;border:0;background:#22332f}
+progress::-webkit-progress-bar{background:#22332f}
+progress::-webkit-progress-value{background:var(--fire)}
+progress::-moz-progress-bar{background:var(--fire)}
+#view.zed{filter:sepia(.4) hue-rotate(30deg) saturate(1.35)}
 #best,#obest{color:var(--fire);font-weight:700}
 #over table{border-collapse:collapse;width:100%}
 #over td,#over th{text-align:left;padding:4px 12px 4px 0}
@@ -139,6 +151,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <button id="bbots">Classic against the computer</button>
   <button id="bhost">Host a lobby</button>
   <form class="row" id="fjoin"><input id="joincode" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off"><button>Join lobby</button></form>
+  <button id="blook"></button>
   <button class="bset">Settings</button>
   <p id="err" role="alert"></p>
 </div></div>
@@ -149,6 +162,15 @@ label{color:var(--dim);display:grid;gap:4px}
   <label><div>Volume <output id="ovol"></output></div><input type="range" id="svol" min="0" max="100" step="5"></label>
   <label><div>Music <output id="omus"></output></div><input type="range" id="smus" min="0" max="100" step="5"></label>
   <label class="check"><input type="checkbox" id="slow"><span>Low quality<br><small>Turns off shadows and fine detail. Use it if the game stutters.</small></span></label>
+  <button class="go">Done</button>
+</form></dialog>
+
+<dialog id="looks"><form method="dialog">
+  <h2>Your look</h2>
+  <div><p id="lvl"></p><progress id="xp"></progress><p id="lvlinfo"></p></div>
+  <fieldset class="pick" id="lskin"><legend>Bombs</legend></fieldset>
+  <fieldset class="pick" id="lglove"><legend>Gloves</legend></fieldset>
+  <fieldset class="pick" id="ltitle"><legend>Title under your name</legend></fieldset>
   <button class="go">Done</button>
 </form></dialog>
 
@@ -172,6 +194,13 @@ label{color:var(--dim);display:grid;gap:4px}
     <label><input type="radio" name="map" value="ruins"><b>Ruins</b></label>
     <label><input type="radio" name="map" value="random"><b>Random</b></label>
     <p id="mapinfo"></p>
+  </fieldset>
+  <fieldset id="hard" class="pick">
+    <legend>Difficulty</legend>
+    <label><input type="radio" name="hard" value="0"><b>Easy</b></label>
+    <label><input type="radio" name="hard" value="1"><b>Normal</b></label>
+    <label><input type="radio" name="hard" value="2"><b>Nightmare</b></label>
+    <p id="hardinfo"></p>
   </fieldset>
   <fieldset id="views" class="pick" hidden>
     <legend>Classic view, the same for everyone</legend>
@@ -205,7 +234,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <button class="go" id="bresume">Play</button>
   <button class="bset">Settings</button>
   <p class="keys" id="keyscl"><kbd>WASD</kbd> or <kbd>arrows</kbd> move<span>, <kbd>mouse</kbd> look</span><br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Break crates to find upgrades<br>With the kick upgrade, walk into a bomb to kick it<br><kbd>M</kbd> mute, <kbd>Esc</kbd> this menu</p>
-  <p class="keys" id="keysz"><kbd>WASD</kbd> move, <kbd>mouse</kbd> look<br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Walk into a bomb to kick it<br><kbd>Q</kbd> or <kbd>right click</kbd> use your special bomb<br><kbd>E</kbd> use a mystery box, machine or fence, or hold to revive (co-op)<br><kbd>1</kbd> to <kbd>4</kbd> buy upgrades between waves<br><kbd>M</kbd> mute, <kbd>Esc</kbd> free the mouse</p>
+  <p class="keys" id="keysz"><kbd>WASD</kbd> move, <kbd>mouse</kbd> look<br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Walk into a bomb to kick it<br><kbd>Q</kbd> or <kbd>right click</kbd> use your special bomb<br><kbd>E</kbd> use a mystery box, machine or fence, or hold to revive (co-op)<br><kbd>R</kbd> show the next bomb upgrade at the bomb works<br><kbd>1</kbd> to <kbd>4</kbd> buy upgrades between waves<br><kbd>M</kbd> mute, <kbd>Esc</kbd> free the mouse</p>
   <button class="quit">Quit to menu</button>
 </div></div>
 
@@ -213,6 +242,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <h2 id="otitle"></h2>
   <p id="otext"></p>
   <p id="obest"></p>
+  <p id="oxp"></p>
   <table><thead></thead><tbody></tbody></table>
   <button class="go" id="bagain">Play again</button>
   <button id="blobby">Back to lobby</button>
@@ -349,6 +379,18 @@ const PERKS = {
 const PERK_CELLS = [[6, 6], [12, 6], [6, 12], [12, 12]].map(core);      // they stand where a block would be, so they never close anything off
 const price = (p, i) => SHOP[i].cost * (1 + .5 * (p.buy[i] || 0));
 const COLORS = ['#ff8a2a', '#4fc3e8', '#e8d34f', '#d86ad0'];
+// The bomb works: a fifth machine, next to the middle of the map. One upgrade at a time, for your normal bombs, and it stays yours until the game ends.
+const FORGE = { cost: 5000, color: '#e4dcc6' }, FORGE_CELLS = [[8, 8], [10, 8], [8, 10], [10, 10]].map(core), UPS = {
+  fire:  { name: 'Hellfire', color: '#ff6a1a', tip: 'Your blasts keep burning for 4 seconds.' },
+  twice: { name: 'Double blast', color: '#ffd23a', tip: 'Every bomb goes off twice.' },
+  pull:  { name: 'Black hole', color: '#b46bff', tip: 'Your bombs drag zombies in before they go off.' },
+};
+// Zombie difficulty, chosen by the host. n: how many; gap: time between them; hp: only for the big ones, a plain zombie always dies of one blast; soon: how many waves earlier new kinds turn up; xp: experience you earn.
+const HARD = [
+  { name: 'Easy', n: .7, gap: 1.3, speed: .85, dmg: .6, hp: .75, soon: -2, xp: .7, tip: 'Fewer, slower zombies that hit less hard.' },
+  { name: 'Normal', n: 1, gap: 1, speed: 1, dmg: 1, hp: 1, soon: 0, xp: 1, tip: 'Gets harder every wave.' },
+  { name: 'Nightmare', n: 1.4, gap: .75, speed: 1.18, dmg: 1.5, hp: 1.5, soon: 2, xp: 1.6, tip: 'More, faster zombies that hit harder, and the special ones come sooner. Earns more experience.' },
+], tough = () => HARD[S.hard] ?? HARD[1], spawnGap = () => Math.max(.5, 2 - .13 * S.wave) * tough().gap;
 const BOX_COST = 600, BOX_CELLS = [[9, 4], [9, 14], [4, 9], [14, 9], [3, 8], [15, 10], [8, 3], [10, 15]].map(core);
 const SPECIAL = {
   ice:    { name: 'Ice bomb', n: 3, range: 3, fuse: 1.6, color: '#8fd8ff', tip: 'Freezes zombies. Frozen ones take double damage.' },
@@ -370,7 +412,7 @@ const TASKS = {
   kick:   { n: w => w < 6 ? 2 : 4, text: n => `Kill ${n} zombies with kicked bombs` },
   crates: { n: w => w < 8 ? 8 : 12, text: n => `Blow up ${n} crates` },
   nohit:  { n: () => 1, text: () => S.vs || Object.keys(S.players).length < 2 ? "Finish the wave without getting hit" : 'Finish the wave without anybody getting hit' },
-  fast:   { n: () => Math.ceil((S.left * Math.max(.5, 2 - .13 * S.wave) + 45) / 5) * 5, text: n => `Clear the wave in ${n} seconds` },
+  fast:   { n: () => Math.ceil((S.left * spawnGap() + 45) / 5) * 5, text: n => `Clear the wave in ${n} seconds` },
 }, TASK = { from: 2, chance: .45 };
 const FUSE = 2.2, BREAK = 15, BLEED = 30, REVIVE = 3;
 
@@ -378,8 +420,8 @@ let S = null;            // shared game state; clients get a copy of it from the
 let ids = 1, flow = [], flowBoss = null, flowDecoy = null, flowFood = null, flowParts = null, flowT = 0, crateHp = {};
 
 // vs: players can hurt each other. cl: classic rules (always together with vs). top: classic seen from above.
-const newState = (ph, { vs = false, cl = false, top = true, bots = 0, skill = 1, pick = 'yard', map = pick === 'random' ? 'yard' : pick } = {}) => ({ ph, vs, cl, top, bots, skill, pick, map, stands: [], spits: [], dragon: null, fly: 0, seen: [], remains: [], traps: [], task: null, taskLast: '', lucky: 0, ev: '', evLast: '', evAt: 1, sd: 0, end: 0, last: null, win: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(START, map), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
-const mkPlayer = (id, name, col) => ({ id, name, col, x: cx(at(MID, MID)), z: cz(at(MID, MID)), yaw: 0, tp: 0 });
+const newState = (ph, { vs = false, cl = false, top = true, bots = 0, skill = 1, hard = 1, pick = 'yard', map = pick === 'random' ? 'yard' : pick } = {}) => ({ ph, vs, cl, top, bots, skill, hard, pick, map, stands: [], spits: [], dragon: null, fly: 0, seen: [], remains: [], traps: [], task: null, taskLast: '', lucky: 0, ev: '', evLast: '', evAt: 1, sd: 0, end: 0, last: null, win: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(START, map), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
+const mkPlayer = (id, name, col, look = [0, 0, 0]) => ({ id, name, col, look, x: cx(at(MID, MID)), z: cz(at(MID, MID)), yaw: 0, tp: 0 });
 
 // Co-op starts together in the middle, versus starts far apart.
 const starts = () => S.cl ? [[3, 3], [15, 15], [15, 3], [3, 15]] : S.vs ? [[5, 5], [13, 13], [13, 5], [5, 13]] : [[9, 9], [9, 7], [7, 9], [11, 9]];
@@ -388,7 +430,7 @@ function spawn(p) {
   Object.assign(p, { x: cx(c), z: cz(c), st: 'up', hp: p.max, rv: 0, inv: 1.5, calm: 0, tp: p.tp + 1, via: 0, perks: [] });
 }
 function freshPlayer(p) {
-  Object.assign(p, { max: 100, bombs: 2, range: 2, spd: 0, pts: 0, kills: 0, kos: 0, buy: {}, sp: null, slow: 0, win: 0, kick: !S.cl, spent: 0, x2: 0, ammo: 0, news: null });
+  Object.assign(p, { max: 100, bombs: 2, range: 2, spd: 0, pts: 0, kills: 0, kos: 0, buy: {}, sp: null, slow: 0, win: 0, kick: !S.cl, spent: 0, x2: 0, ammo: 0, news: null, up: '', stand: 0, back: 3, cd: 0, hits: 0 });
   if (S.cl) p.bombs = p.range = 1;
   spawn(p);
 }
@@ -410,7 +452,7 @@ function startGame() {
   if (S.map === 'crypt') wallUp(3, .16);
   S.traps = TRAP_SPOTS.slice(...Math.random() < .5 ? [0, 2] : [2]).map(q => ({ ...q, st: 'idle', t: 0, by: '' })); for (const q of S.traps) for (const c of q.cells) S.grid[c] = EMPTY;
   addCrates(.5); placeBox();
-  S.stands = Object.keys(PERKS).sort(() => rnd() - .5).map((k, i) => ({ k, c: PERK_CELLS[i] }));
+  S.stands = [...Object.keys(PERKS).sort(() => rnd() - .5).map((k, i) => ({ k, c: PERK_CELLS[i] })), { k: 'forge', c: FORGE_CELLS[Math.floor(rnd(4))] }];
 }
 /* classic: short rounds in a small arena, first to WINS */
 const WINS = 3, ROUND = 120;
@@ -442,7 +484,7 @@ function stepClassic(ups, dt) {
 const BOTS = ['Rusty', 'Moss', 'Digger'], brains = {};
 // react: seconds before it notices someone else's bomb; think: seconds between plans; rest: pause after a bomb; foe: how much it wants to hit you; hunt: how hard it chases
 const LEVELS = [{ react: 1, think: .3, rest: 2.5, foe: 1, hunt: 0, pace: .8 }, { react: .35, think: .12, rest: .65, foe: 6, hunt: .06, pace: 1 }, { react: .08, think: .06, rest: .65, foe: 5, hunt: .15, pace: 1, traps: true }];
-const level = p => LEVELS[p.lv ?? S.skill], pace = p => (5 + p.spd * .55) * (p.bot ? level(p).pace : 1);      // lv: one player's own level, only used for testing
+const level = p => LEVELS[p.lv ?? S.skill], pace = p => p.st === 'zed' ? CLAW.speed : (5 + p.spd * .55) * (p.bot ? level(p).pace : 1);      // lv: one player's own level, only used for testing
 // Fills the empty seats with as many as the host asked for. People always go first.
 function seatBots() {
   const all = Object.values(S.players), people = all.filter(p => !p.bot), want = S.cl ? Math.min(S.bots, 4 - people.length) : 0;
@@ -550,7 +592,7 @@ function wallUp(from, chance) {
 }
 function startWave() {
   S.ph = 'play'; S.wave++; S.tm = 1.5;
-  S.left = Math.round((5 + S.wave * 3) * (1 + .5 * (Object.keys(S.players).length - 1)) * (EVENTS[S.ev]?.n ?? 1));
+  S.left = Math.round((5 + S.wave * 3) * (1 + .5 * (Object.keys(S.players).length - 1)) * (EVENTS[S.ev]?.n ?? 1) * tough().n);
   if (!(S.fly > 0) && S.wave >= DRAGON.from && Math.random() < DRAGON.chance) S.fly = rnd(16, 5);
   const boss = bossOf(S.wave); if (boss) { S.left = Math.round(S.left / 2); spawnZombie(boss); }
   S.lucky = 0; S.task = null;
@@ -588,21 +630,23 @@ function stepTraps(P, dt) {
     if (q.st !== 'on' || q.t > TRAP.sec || (q.z = (q.z || 0) - dt) > 0) continue;
     q.z = .4; q.n = (q.n || 0) + 1; const inside = e => q.cells.includes(cell(e.x, e.z));
     for (const z of [...S.zombies]) if (!z.dead && inside(z) && !(z.safe > 0 || z.lp?.t > 0) && (!isBoss(z.k) || q.n % 3 === 0)) hurtZombie(z, isBoss(z.k) ? 1 : 99, q.by, 'trap');
-    for (const p of P) if (p.st === 'up' && p.inv <= 0 && inside(p)) { hurtPlayer(p, 20, q.by); p.inv = .5; }
+    for (const p of P) if (moving(p) && p.inv <= 0 && inside(p)) { hurtPlayer(p, 20, q.by); p.inv = .5; }
   }
 }
-function spawnZombie(kind) {
+function climbOut() {                              // a cell to climb out of: not in anybody's face, not a mile away
   const ups = Object.values(S.players).filter(p => p.st === 'up');
   const gap = c => Math.min(...ups.map(p => Math.hypot(p.x - cx(c), p.z - cz(c)))), all = SPAWNS.filter(c => reach(c) < S.r);
-  const far = all.filter(c => gap(c) > 12).sort((a, b) => gap(a) - gap(b)).slice(0, 6), pick = far.length ? far : all;   // not in your face, not a mile away
-  const c = pick[Math.floor(rnd(pick.length))];
-  let r = Math.random();
-  const fresh = Math.random() < .3 && COMING.find(([k, wave]) => S.wave >= wave && !S.seen.includes(k))?.[0];      // every new kind turns up in its first wave
-  const k = kind ?? (EVENTS[S.ev]?.n && S.ev || fresh || COMING.find(([, wave, chance]) => S.wave >= wave && (r -= chance) < 0)?.[0]) ?? 'walker';
+  const far = all.filter(c => gap(c) > 12).sort((a, b) => gap(a) - gap(b)).slice(0, 6), pick = far.length ? far : all;
+  return pick[Math.floor(rnd(pick.length))];
+}
+function spawnZombie(kind) {
+  const c = climbOut(), came = S.wave + tough().soon; let r = Math.random();
+  const fresh = Math.random() < .3 && COMING.find(([k, wave]) => came >= wave && !S.seen.includes(k))?.[0];      // every new kind turns up in its first wave
+  const k = kind ?? (EVENTS[S.ev]?.n && S.ev || fresh || COMING.find(([, wave, chance]) => came >= wave && (r -= chance) < 0)?.[0]) ?? 'walker';
   addZombie(k, c); if (!S.seen.includes(k)) S.seen.push(k);
 }
 function addZombie(k, c, more) {
-  const hp = ZOMBIES[k].hp + (isBoss(k) ? 6 * (Object.keys(S.players).length - 1) + 8 * (S.wave / 5 - 1) : 0);
+  let hp = ZOMBIES[k].hp + (isBoss(k) ? 6 * (Object.keys(S.players).length - 1) + 8 * (S.wave / 5 - 1) : 0); if (hp > 1) hp = Math.round(hp * tough().hp);
   S.zombies.push({ i: ids++, k, x: cx(c) + rnd(.6, -.6), z: cz(c) + rnd(.6, -.6), h: 0, hp, mhp: hp, age: 0, cd: .3, ...more });
 }
 // Steps to the nearest target for every cell; crates can be dug through at a cost, so zombies weigh digging vs walking round.
@@ -614,17 +658,34 @@ function flowTo(targets, dig) {
   }
   return out;
 }
-const KO_POINTS = 500;
+/* versus: whoever dies climbs out again as a zombie ('zed') and hunts the others. A kill brings them back to life. */
+const KO_POINTS = 500, ZED_POINTS = 150, STAND = 45, CLAW = { dmg: 35, reach: 2.6, rest: .7, speed: 5.6 };      // STAND: seconds you have to be the only one alive, all added up
+const moving = p => p.st === 'up' || p.st === 'zed', alone = () => { const ups = S.vs && !S.cl ? Object.values(S.players).filter(p => p.st === 'up') : []; return ups.length === 1 ? ups[0] : null; };
+function rise(p) { const c = climbOut(); Object.assign(p, { x: cx(c), z: cz(c), st: 'zed', inv: 1.2, cd: 1.1, slow: 0, via: 0, tp: p.tp + 1 }); }
+function claw(p) {
+  if (p.cd > 0) return; p.cd = CLAW.rest; p.hits++;
+  const gap = o => Math.hypot(o.x - p.x, o.z - p.z), t = Object.values(S.players).filter(o => o.st === 'up' && gap(o) < CLAW.reach && sees(p, o)).sort((a, b) => gap(a) - gap(b))[0];
+  if (t) { if (t.inv <= 0) { hurtPlayer(t, CLAW.dmg, p.id); t.inv = Math.max(t.inv, .3); } return; }
+  const c = cell(p.x - Math.sin(p.yaw) * 1.7, p.z - Math.cos(p.yaw) * 1.7);          // nobody there: two blows open a crate
+  if (S.grid[c] === CRATE && (crateHp[c] = (crateHp[c] ?? 3) - 1.5) <= 0) { S.grid[c] = EMPTY; delete crateHp[c]; }
+}
+function stepVersus(P, ups, dt) {
+  if (ups.length === 1) ups[0].stand += dt;
+  const first = [...P].sort((a, b) => b.stand - a.stand)[0], won = P.length < 2 ? P[0] : ups.length === 1 && ups[0].stand >= STAND ? ups[0] : ups.length ? null : first.stand > 1 ? first : undefined;      // undefined: over, and nobody won
+  if (won !== null) { S.ph = 'over'; S.win = won ? { id: won.id, name: won.name } : null; }
+}
 function hurtPlayer(p, dmg, owner) {
+  const by = S.players[owner];
+  if (p.st === 'zed') { p.st = 'dead'; p.back = 6; if (by && by !== p) { by.pts += ZED_POINTS; by.kills++; } return; }
   if (p.st !== 'up') return;
+  if (!by) dmg *= tough().dmg;
   failTask('nohit', p); p.hp -= S.cl ? p.hp : dmg; p.calm = 0;         // classic: one hit is enough
   if (p.hp > 0) return;
   if (p.perks.includes('life')) { p.perks = p.perks.filter(k => k !== 'life'); p.hp = p.max / 2; p.inv = 2; return; }
   p.hp = 0; p.rv = 0;
   if (!S.vs) { p.st = 'down'; p.bleed = BLEED; return; }
-  p.st = 'dead';                                 // versus: one life, no reviving
-  const by = S.players[owner];
-  if (by && by !== p) { by.pts += KO_POINTS; by.kos++; }
+  p.st = 'dead'; if (!S.cl) { p.back = 4; p.perks = []; }
+  if (by && by !== p) { by.pts += KO_POINTS; by.kos++; if (by.st === 'zed') Object.assign(by, { st: 'up', hp: by.max * .6, inv: 2, calm: 0 }); }
 }
 // how: 'nuke' and 'trap' are bought or lucky kills, so they earn little and leave no lucky drops.
 function hurtZombie(z, dmg, owner, how) {
@@ -698,6 +759,17 @@ function explode(b) {
   }
   for (const o of S.bombs) if (cells.includes(o.c)) o.t = Math.min(o.t, .1);   // chain reaction
   S.flames.push({ i: ids++, c: b.c, cells, t: .5, o: who, by: b.by, n: 0, ice, dmg: (SPECIAL[b.k]?.dmg ?? 1) * (p?.perks.includes('power') ? 2 : 1), hit: new Set() });
+  if (b.up === 'fire') S.flames.push({ i: ids++, c: b.c, cells, t: 4, fire: 1, burn: .5, hurt: 15, dmg: 1, o: who, by: b.by, n: 0, hit: new Set([...Object.values(S.players), ...S.zombies]) });      // burns everybody inside once a second, starting after the blast
+  if (b.up === 'twice') addBomb(b.o, b.c, { range: b.range, t: .7, by: b.by });
+}
+// Black hole: zombies within four steps are dragged along the corridors to the bomb.
+function drag(b, dt) {
+  b.way ??= flowTo([b], 9);
+  for (const z of S.zombies) {
+    const c = cell(z.x, z.z); if (!(b.way[c] <= 4) || isBoss(z.k) || z.age < 1.1 || z.lp) continue;
+    const to = b.way[c] ? DIRS.map(d => c + d).sort((x, y) => b.way[x] - b.way[y])[0] : c, dx = cx(to) - z.x, dz = cz(to) - z.z, d = Math.hypot(dx, dz);
+    if (d > .5 || to !== c) slide(z, dx / d * 6 * dt, dz / d * 6 * dt, .45, [], isLow(z.k));
+  }
 }
 const addBomb = (o, c, more) => { const b = { i: ids++, o, c, x: cx(c), z: cz(c), y: 0, range: 2, t: FUSE, ...more }; S.bombs.push(b); return b; };
 const cellFree = (c, b) => S.grid[c] === EMPTY && !S.bombs.some(o => o !== b && !o.v && !o.on && o.c === c);
@@ -716,7 +788,7 @@ function useSpecial(p, yaw) {
 }
 // Bombs in motion: thrown through the air, stuck to somebody, or kicked along the ground.
 function moveBomb(b, dt) {
-  const v = b.v, bodies = [...S.zombies.filter(z => z.age > 1.1 && !(z.lp?.t > 0)), ...Object.values(S.players).filter(p => p.st === 'up' && S.vs && p.id !== b.o)];
+  const v = b.v, bodies = [...S.zombies.filter(z => z.age > 1.1 && !(z.lp?.t > 0)), ...Object.values(S.players).filter(p => moving(p) && S.vs && p.id !== b.o)];
   if (v) {
     const u = Math.min(1, (v.t += dt) / v.T); b.x = v.x0 + (v.x - v.x0) * u; b.z = v.z0 + (v.z - v.z0) * u; b.y = v.y0 * (1 - u) + v.h * 4 * u * (1 - u);
     const hit = b.k === 'sticky' && b.o !== 'boss' && bodies.find(e => Math.hypot(e.x - b.x, e.z - b.z) < (isBoss(e.k) ? 1.5 : 1.05));
@@ -729,7 +801,7 @@ function moveBomb(b, dt) {
     b.p += 9 * dt / C;
     if (b.p >= 1) { b.f += b.d; b.p--; if (!cellFree(b.f + b.d, b)) b.p = b.d = 0; }
     b.c = b.p < .5 ? b.f : b.f + b.d; b.x = cx(b.f) + (cx(b.f + b.d) - cx(b.f)) * b.p; b.z = cz(b.f) + (cz(b.f + b.d) - cz(b.f)) * b.p;
-    const blockers = [...bodies.filter(e => !isLow(e.k)), ...Object.values(S.players).filter(p => p.st === 'up' && p.id !== b.by)];
+    const blockers = [...bodies.filter(e => !isLow(e.k)), ...Object.values(S.players).filter(p => moving(p) && p.id !== b.by)];
     if (b.d && blockers.some(e => Math.hypot(e.x - b.x, e.z - b.z) < 1.2)) { b.d = 0; b.x = cx(b.c); b.z = cz(b.c); }   // stops at somebody's feet
   }
 }
@@ -761,13 +833,14 @@ const waiting = () => S.cl && S.ph === 'break';          // classic: nobody move
 function handle(p, m) {
   if (!p || !m) return;
   if (m.t === 'pos' && [m.x, m.z, m.yaw].every(Number.isFinite) && m.tp === p.tp) {
-    if (p.st === 'up' && !waiting()) { p.x = clamp(m.x, C, (N - 1) * C - .01); p.z = clamp(m.z, C, (N - 1) * C - .01); }
+    if (moving(p) && !waiting()) { p.x = clamp(m.x, C, (N - 1) * C - .01); p.z = clamp(m.z, C, (N - 1) * C - .01); }
     p.yaw = m.yaw; p.rev = !!m.rev;
   }
   if (S.ph !== 'play' && S.ph !== 'break' || waiting()) return;
-  if (m.t === 'bomb' && p.st === 'up') {
+  if (m.t === 'bomb' && p.st === 'zed') claw(p);      // else: the kill that brings you back must not drop a bomb as well
+  else if (m.t === 'bomb' && p.st === 'up') {
     const c = cell(p.x, p.z);
-    if (S.grid[c] === EMPTY && cellFree(c) && S.bombs.filter(b => b.o === p.id && !b.k).length < (p.ammo > 0 ? 99 : p.bombs)) addBomb(p.id, c, { range: p.range });
+    if (S.grid[c] === EMPTY && cellFree(c) && S.bombs.filter(b => b.o === p.id && !b.k).length < (p.ammo > 0 ? 99 : p.bombs)) addBomb(p.id, c, { range: p.range, up: p.up });
   }
   if (m.t === 'sp' && p.st === 'up') useSpecial(p, Number.isFinite(m.yaw) ? m.yaw : p.yaw);
   if (m.t === 'kick' && p.kick && p.st === 'up' && DIRS.includes(m.d)) {
@@ -779,7 +852,10 @@ function handle(p, m) {
   }
   if (m.t === 'perk' && p.st === 'up') {
     const q = S.stands.find(q => q.k === m.k && Math.hypot(cx(q.c) - p.x, cz(q.c) - p.z) < 3.4);
-    if (q && !p.perks.includes(q.k) && p.pts >= PERKS[q.k].cost) { p.pts -= PERKS[q.k].cost; p.spent += PERKS[q.k].cost; p.perks = [...p.perks, q.k]; }
+    if (q && q.k !== 'forge' && !p.perks.includes(q.k) && p.pts >= PERKS[q.k].cost) { p.pts -= PERKS[q.k].cost; p.spent += PERKS[q.k].cost; p.perks = [...p.perks, q.k]; }
+  }
+  if (m.t === 'up' && p.st === 'up' && Object.hasOwn(UPS, m.k) && p.up !== m.k && p.pts >= FORGE.cost && S.stands.some(q => q.k === 'forge' && Math.hypot(cx(q.c) - p.x, cz(q.c) - p.z) < 3.4)) {
+    p.pts -= FORGE.cost; p.spent += FORGE.cost; p.up = m.k; tell(p, 'up', m.k);
   }
   if (m.t === 'trap' && p.st === 'up' && S.ph === 'play' && p.pts >= TRAP.cost) {
     const q = S.traps.find(q => q.st === 'idle' && Math.hypot(cx(q.c) - p.x, cz(q.c) - p.z) < 3.4);
@@ -801,11 +877,11 @@ function step(dt) {
   S.tm -= dt;
   if (S.ph === 'break' && S.tm <= 0) { if (S.cl) { S.ph = 'play'; S.wave++; S.tm = ROUND; } else startWave(); }
   if (S.ph === 'play' && S.left && S.tm <= 0 && S.zombies.length < 22) {
-    spawnZombie(); S.left--; S.tm = Math.max(.5, 2 - .13 * S.wave);
+    spawnZombie(); S.left--; S.tm = spawnGap();
   }
 
   if (S.cl && S.ph === 'play') stepBots(P.filter(p => p.st === 'up'), dt);
-  for (const b of [...S.bombs]) { moveBomb(b, dt); if (!b.v) b.t -= dt; if (b.t <= 0) explode(b); }
+  for (const b of [...S.bombs]) { moveBomb(b, dt); if (!b.v) b.t -= dt; if (b.up === 'pull' && b.t < 1.5 && lying(b)) drag(b, dt); if (b.t <= 0) explode(b); }
   if (S.box?.st === 'roll' && (S.box.t -= dt) <= 0) {
     const p = S.players[S.box.who], kinds = Object.keys(SPECIAL).filter(k => k !== p?.sp?.k), k = kinds[Math.floor(rnd(kinds.length))];
     if (p) p.sp = { k, n: SPECIAL[k].n };
@@ -817,7 +893,7 @@ function step(dt) {
     if (S.task?.k === 'fast' && (S.task.t -= dt) <= 0) P.forEach(p => failTask('fast', p));
   }
   for (const f of S.flames) {
-    f.t -= dt;
+    f.t -= dt; if (f.burn && (f.burn -= dt) <= 0) { f.burn = 1; f.hit.clear(); }
     for (const e of [...P, ...S.zombies]) {
       if (f.hit.has(e) || e.safe > 0 || e.lp?.t > 0 || !f.cells.includes(cell(e.x, e.z))) continue;
       f.hit.add(e);
@@ -830,7 +906,7 @@ function step(dt) {
   S.flames = S.flames.filter(f => f.t > 0);
 
   for (const p of P) {
-    p.inv -= dt; p.slow = Math.max(0, p.slow - dt); if (S.ph === 'play') { p.x2 = Math.max(0, p.x2 - dt); p.ammo = Math.max(0, p.ammo - dt); }
+    p.inv -= dt; p.cd -= dt; p.slow = Math.max(0, p.slow - dt); if (S.ph === 'play') { p.x2 = Math.max(0, p.x2 - dt); p.ammo = Math.max(0, p.ammo - dt); }
     if (p.st === 'up') {
       const medic = p.perks.includes('medic'), here = cell(p.x, p.z), way = ports().find(w => w.includes(here)), to = way?.[0] === here ? way[1] : way?.[0];
       if ((p.calm += dt) > (medic ? 2 : 4)) p.hp = Math.min(p.max, p.hp + (medic ? 45 : 25) * dt);
@@ -846,13 +922,12 @@ function step(dt) {
       if (help.length) {
         if ((p.rv += dt / REVIVE * (help.some(o => o.perks.includes('medic')) ? 2 : 1)) >= 1) Object.assign(p, { st: 'up', hp: 50, rv: 0, inv: 1.5, calm: 0 });
       } else { p.rv = 0; if ((p.bleed -= dt) <= 0) p.st = 'dead'; }
-    }
+    } else if (p.st === 'dead' && S.vs && !S.cl && (p.back -= dt) <= 0) rise(p);
   }
   const ups = P.filter(p => p.st === 'up');
   if (S.cl) return stepClassic(ups, dt);
-  if (ups.length < (S.vs ? 2 : 1)) {
-    S.ph = 'over'; S.win = S.vs && ups[0] ? { id: ups[0].id, name: ups[0].name } : null; return;
-  }
+  if (S.vs) stepVersus(P, ups, dt); else if (!ups.length) S.ph = 'over';
+  if (S.ph === 'over') return;
 
   if ((flowT -= dt) <= 0) { 
     flowT = .2; flow = flowTo(ups, 5); const lures = S.bombs.filter(b => b.k === 'decoy' && !b.v);
@@ -864,7 +939,7 @@ function step(dt) {
     z.cd -= dt; z.th -= dt; z.safe -= dt; z.rage -= dt;
     const boss = isBoss(z.k), low = isLow(z.k), chill = z.fz > 0;
     if (chill && ((z.fz -= dt), !boss)) continue;                                     // frozen solid; a boss only slows down
-    const T = ZOMBIES[z.k], c = cell(z.x, z.z), speed = (z.rage > 0 ? Math.max(T.speed, Math.min(5.2, T.speed * 1.8)) : T.speed) * (chill ? .5 : 1) * dt;
+    const T = ZOMBIES[z.k], c = cell(z.x, z.z), base = T.speed * tough().speed, speed = (z.rage > 0 ? Math.max(base, Math.min(5.2, base * 1.8)) : base) * (chill ? .5 : 1) * dt;
     const lured = !boss && flowDecoy?.[c] < 11, foe = ups.map(p => [Math.hypot(p.x - z.x, p.z - z.z), p]).sort((a, b) => a[0] - b[0])[0];
     if (foe && trick(z, foe, ups, dt)) continue;
     const goal = lured ? null : z.k === 'eater' && flowFood?.[c] < 9 ? S.bombs.filter(edible) : z.k === 'stitcher' && hungry(z) && flowParts?.[c] < Infinity && foe?.[0] > 4 ? S.remains : null, seek = !!goal?.length;      // some go after other things than you
@@ -970,7 +1045,7 @@ function busy(on, msg) {
   if (msg) $('#err').textContent = msg;
 }
 function beLocal(m) {
-  mode = m; myId = 'p0'; S = newState('lobby'); S.players.p0 = mkPlayer('p0', myName(), 0); $('#err').textContent = ''; busy(false);
+  mode = m; myId = 'p0'; S = newState('lobby'); S.players.p0 = mkPlayer('p0', myName(), 0, myLook()); $('#err').textContent = ''; busy(false);
 }
 async function host() {
   busy(true, 'Opening a lobby…');
@@ -994,7 +1069,7 @@ async function host() {
       if (col === undefined) { c.send({ t: 'full' }); return setTimeout(() => c.close(), 500); }
       id = 'p' + ids++;
       conns[id] = { c, seen: performance.now() };
-      const p = S.players[id] = mkPlayer(id, String(m.name).slice(0, 14) || 'Player', col);
+      const p = S.players[id] = mkPlayer(id, String(m.name).slice(0, 14) || 'Player', col, cleanLook(m.look));
       if (S.ph !== 'lobby') freshPlayer(p);
       if (S.cl ? S.ph === 'play' : S.vs && S.wave) p.st = 'dead';         // joined mid-match: watch until the next one
     });
@@ -1015,7 +1090,7 @@ async function join(want) {
   pr.on('open', () => {
     if (pr !== peer) return;
     const c = conn = pr.connect(PREFIX + want, { serialization: 'json', reliable: true });
-    c.on('open', () => c.send({ t: 'hi', name: myName() }));
+    c.on('open', () => c.send({ t: 'hi', name: myName(), look: myLook() }));
     c.on('close', () => fail('The host closed the lobby.'));
     c.on('data', m => {
       if (pr !== peer) return;
@@ -1032,9 +1107,9 @@ function broadcast() {
   const s = { ...S, grid: S.grid.join(''), tm: round(S.tm), drops: S.drops.map(d => ({ ...d, t: d.t && round(d.t) })), traps: S.traps.map(q => ({ ...q, t: round(q.t) })),
     zombies: S.zombies.map(z => ({ i: z.i, k: z.k, x: round(z.x), z: round(z.z), h: round(z.h), hp: z.hp, mhp: z.mhp, fz: z.fz > 0 ? 1 : 0, th: z.th > 0 ? 1 : 0, aim: z.aim || undefined, run: z.run || undefined, stun: z.stun > 0 || undefined, call: z.call > 0 || undefined, hits: z.hits,
       door: z.door, lp: z.lp ? { ...z.lp, t: round(z.lp.t) } : undefined, yell: z.yell > 0 || undefined, rage: z.rage > 0 || undefined, fed: z.fed, full: z.full > 0 || undefined, parts: z.parts, sew: z.sew > 0 || undefined, pick: z.pick > 0 || undefined, m: z.m, up: z.up })),
-    bombs: S.bombs.map(b => ({ i: b.i, o: b.o, c: b.c, k: b.k, range: b.range, x: round(b.x), z: round(b.z), y: round(b.y), d: b.d, on: b.on, v: b.v ? 1 : 0 })),
+    bombs: S.bombs.map(b => ({ i: b.i, o: b.o, c: b.c, k: b.k, range: b.range, up: b.up || undefined, x: round(b.x), z: round(b.z), y: round(b.y), d: b.d, on: b.on, v: b.v ? 1 : 0 })),
     spits: S.spits.map(q => ({ i: q.i, x: round(q.x), z: round(q.z) })),
-    flames: S.flames.map(f => ({ i: f.i, c: f.c, cells: f.cells, ice: f.ice, fire: f.fire, o: f.o, n: f.n })) };
+    flames: S.flames.map(f => ({ i: f.i, c: f.c, cells: f.cells, ice: f.ice, fire: f.fire, burn: f.burn ? 1 : undefined, o: f.o, n: f.n })) };
   for (const id in conns) if (conns[id].c.open) conns[id].c.send({ t: 's', s, you: id });
 }
 const act = m => mode === 'client' ? conn?.open && conn.send(m) : handle(me(), m);
@@ -1068,13 +1143,44 @@ function applySettings() {
   try { localStorage.dfSettings = JSON.stringify(SET); } catch {}
 }
 
+/* ============================ EXPERIENCE AND LOOKS ============================ */
+// Experience only unlocks looks, never strength, so it stays fair online. Kept in this browser. at: the level that unlocks it.
+const LOOKS = {
+  skin: [{ name: 'Iron', at: 1, color: '#4a505c' }, { name: 'Copper', at: 2, color: '#d0693a' }, { name: 'Toxic', at: 4, color: '#58b82c', glow: .1 }, { name: 'Blood', at: 6, color: '#a8140e' }, { name: 'Bone', at: 8, color: '#e6dcc0' }, { name: 'Gold', at: 10, color: '#e8a51e', glow: .06 }, { name: 'Void', at: 12, color: '#6a2ae0', glow: .22 }],
+  glove: [{ name: 'Your colour', at: 1 }, { name: 'Bone', at: 3, color: '#e6dcc0' }, { name: 'Rot', at: 5, color: '#8fae3c' }, { name: 'Crimson', at: 7, color: '#c01a1a' }, { name: 'Midnight', at: 9, color: '#3a4a9a' }, { name: 'Gold', at: 11, color: '#ffc02e' }],
+  title: [{ name: 'No title', at: 1 }, { name: 'Fuse Lighter', at: 2 }, { name: 'Crate Breaker', at: 4 }, { name: 'Night Watch', at: 5 }, { name: 'Gravedigger', at: 7 }, { name: 'Dragon Bait', at: 9 }, { name: 'Nightmare Walker', at: 12 }],
+}, KINDS = Object.keys(LOOKS), ME = { xp: 0, skin: 0, glove: 0, title: 0 };
+const xpFor = l => 200 * l * (l - 1), levelOf = xp => Math.floor((1 + Math.sqrt(1 + xp / 50)) / 2);        // level 2 at 400, 5 at 4,000, 12 at 26,400
+const cleanLook = a => KINDS.map((k, i) => Number.isInteger(a?.[i]) && LOOKS[k][a[i]] ? a[i] : 0), look = (p, k) => LOOKS[k][p?.look?.[KINDS.indexOf(k)]] ?? LOOKS[k][0];      // looks can come from another computer, so check them
+try {
+  const o = JSON.parse(localStorage.dfLook || '{}'); ME.xp = Number.isFinite(o.xp) ? clamp(Math.floor(o.xp), 0, 1e7) : 0;
+  cleanLook(KINDS.map(k => o[k])).forEach((v, i) => ME[KINDS[i]] = LOOKS[KINDS[i]][v].at <= levelOf(ME.xp) ? v : 0);
+} catch {}
+const saveMe = () => { try { localStorage.dfLook = JSON.stringify(ME); } catch {} }, myLook = () => KINDS.map(k => ME[k]);
+let paid = 0, gained = 0, wasLevel = 1;                 // experience already added for this game, all of it together, and the level it began at
+const earned = p => Math.round((p.kills * 10 + p.kos * 50 + (S.cl ? p.win * 100 : (S.wave - (S.ph === 'play' ? 1 : 0)) * 40) + (S.ph === 'over' && S.win?.id === myId ? 200 : 0)) * (S.cl ? 1 : tough().xp));
+function earn() {
+  const p = me(); if (!p || S.ph === 'lobby' || window.noRecords) return;
+  const now = earned(p); if (now > paid) { ME.xp += now - paid; gained += now - paid; paid = now; saveMe(); }
+}
+const xpText = () => { const l = levelOf(ME.xp), all = KINDS.flatMap(k => LOOKS[k].filter(o => o.at > wasLevel && o.at <= l).map(o => k === 'skin' ? `${o.name} bombs` : k === 'glove' ? `${o.name} gloves` : `the title ${o.name}`)); return gained ? `+${gained.toLocaleString('en')} experience. ${l > wasLevel ? `You are now level ${l}!` : `Level ${l}.`}${all.length ? ` Unlocked: ${all.join(', ')}.` : ''}` : ''; };
+function showLooks() {
+  const l = levelOf(ME.xp); set($('#blook'), `Your look (level ${l})`); set($('#lvl'), `Level ${l}`); $('#xp').value = (ME.xp - xpFor(l)) / (xpFor(l + 1) - xpFor(l));
+  set($('#lvlinfo'), `${(xpFor(l + 1) - ME.xp).toLocaleString('en')} experience to level ${l + 1}. You earn it with zombies, waves and wins. It only changes how you look.`);
+  for (const k of KINDS) {
+    const f = $('#l' + k); f.querySelectorAll('label').forEach(e => e.remove());
+    LOOKS[k].forEach((o, i) => { const e = el('label', undefined, f), n = el('input', undefined, e); Object.assign(n, { type: 'radio', name: 'l' + k, value: i, checked: ME[k] === i, disabled: o.at > l }); if (k !== 'title') el('i', undefined, e).style.background = o.color ?? COLORS[0]; el('span', o.name, e); if (o.at > l) el('small', `Level ${o.at}`, e); });
+  }
+}
+
 /* ============================ RECORDS ============================ */
 // Kept in this browser, per map, and apart for playing alone and together. Not for versus or classic.
 let old, beat1 = [];
-const bestKey = () => S && !S.vs && !S.cl ? S.map + (mode !== 'solo' ? ' team' : '') : '';
+const bestKey = () => S && !S.vs && !S.cl ? S.map + (mode !== 'solo' ? ' team' : '') + (tough() === HARD[1] ? '' : ' ' + tough().name.toLowerCase()) : '';
 function best(key) { try { const o = JSON.parse(localStorage.dfBest || '{}')[key]; return o && [o.wave, o.pts, o.kills].every(Number.isFinite) ? o : null; } catch { return null; } }
 const bestText = o => `wave ${o.wave}, ${o.pts.toLocaleString('en')} points, ${o.kills} kills`;
 function record() {
+  earn();
   const p = me(), key = bestKey(); if (!p || !key || !S.wave || S.ph === 'lobby' || window.noRecords) return;
   const now = { wave: S.wave, pts: p.pts + p.spent, kills: p.kills }, was = best(key) ?? { wave: 0, pts: 0, kills: 0 }; for (const k in now) now[k] = Math.max(now[k], was[k]);
   beat1 = old ? Object.keys(now).filter(k => now[k] > old[k]) : [];
@@ -1115,7 +1221,8 @@ addEventListener('keydown', e => {
   if (!e.repeat) {
     if (e.code === 'Space') act({ t: 'bomb' });
     if (e.code === 'KeyQ') special();
-    if (e.code === 'KeyE' && !nearDowned()) { const q = nearStand(); if (q) act({ t: 'perk', k: q.k }); else if (nearTrap()) act({ t: 'trap' }); else if (nearBox()) act({ t: 'box' }); }
+    if (e.code === 'KeyE' && !nearDowned()) { const q = nearStand(); if (q) act(q.k === 'forge' ? { t: 'up', k: offer } : { t: 'perk', k: q.k }); else if (nearTrap()) act({ t: 'trap' }); else if (nearBox()) act({ t: 'box' }); }
+    if (e.code === 'KeyR' && nearStand()?.k === 'forge') { const all = Object.keys(UPS); offer = all[(all.indexOf(offer) + 1) % all.length]; play('boxroll', { vol: .3 }); }
     if (e.code === 'Enter') act({ t: 'ready' });
     if (e.code === 'KeyM') { muted = !muted; }
     if (/^Digit[1-4]$/.test(e.code)) act({ t: 'buy', k: +e.code[5] - 1 });
@@ -1410,7 +1517,7 @@ const cA = new THREE.Color(), cB = new THREE.Color();
 function puff(x, y, z, n, o) {
   for (let i = 0; i < n && parts.length < PMAX; i++) {
     const a = rnd(6.28), v = rnd(o.v);
-    parts.push({ x: x + rnd(o.r || .3, -(o.r || .3)), y: Math.max(.1, y + rnd(.5, -.5)), z: z + rnd(o.r || .3, -(o.r || .3)), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rnd(o.up || 0), s: o.s * rnd(1.4, .6), t: 0, life: o.life * rnd(1.2, .6), g: o.g || 0, c0: o.c0, c1: o.c1, blood: o.blood });
+    parts.push({ x: x + rnd(o.r || .3, -(o.r || .3)), y: Math.max(.1, y + rnd(.5, -.5)), z: z + rnd(o.r || .3, -(o.r || .3)), vx: o.vx ?? Math.cos(a) * v, vz: o.vz ?? Math.sin(a) * v, vy: rnd(o.up || 0), s: o.s * rnd(1.4, .6), t: 0, life: o.life * rnd(1.2, .6), g: o.g || 0, c0: o.c0, c1: o.c1, blood: o.blood });
   }
 }
 function drawParticles(dt) {
@@ -1562,9 +1669,11 @@ function zombieModel(k) {
   g.b = new THREE.Group(); g.b.add(...g.children); g.add(g.b);
   g.scale.setScalar(SIZE[k] * rnd(1.05, .95)); g.tilt = rnd(.28, -.28); g.off = rnd(9); g.arms = Math.floor(rnd(4)); return g;
 }
-const bombModel = k => build(k ? 'bomb_' + k : 'bomb');
+const skinMat = LOOKS.skin.map((o, i) => i ? new THREE.MeshPhongMaterial({ color: o.color, emissive: o.color, emissiveIntensity: o.glow ?? .04, shininess: 90, specular: 0xbfd8dd }) : MAT.shiny);
+const bombModel = (k, skin = 0) => { const m = build(k ? 'bomb_' + k : 'bomb'); if (skin) m.p.ball.material = skinMat[skin]; return m; };
+const suit = (n, color) => partGeo('player', MODELS.models.player.findIndex(d => d.n === n), color);
 function playerModel(p) {
-  const g = new THREE.Group(), m = build('player', COLORS[p.col]); g.p = m.p; g.b = m; m.rotation.y = Math.PI; g.add(m);
+  const g = new THREE.Group(), m = build('player', COLORS[p.col]); g.p = m.p; g.b = m; m.rotation.y = Math.PI; g.add(m); const glove = look(p, 'glove').color; if (glove) for (const n of ['foreL', 'foreR']) m.p[n].geometry = suit(n, glove);
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; g.tag = c.getContext('2d'); g.tex = new THREE.CanvasTexture(c);
   g.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: g.tex, depthTest: false, fog: false })); g.sprite.scale.set(1.8, .45, 1); g.sprite.position.y = 2.45; g.add(g.sprite);
   return g;
@@ -1639,7 +1748,7 @@ function legs(g, G, w, sink) {
   }
 }
 const VOICE = { walker: 'groan', runner: 'screech', crawler: 'screech', spitter: 'groan', bomber: 'groan', tank: 'roar', boss: 'boss', ram: 'roar', caller: 'screech', splitter: 'groan', half: 'screech', shield: 'groan', leaper: 'screech', screamer: 'sob', stitcher: 'groan', eater: 'groan' }, PITCH = { caller: .5, ram: .75, eater: .7, stitcher: .82, shield: .9, half: 1.3 };
-const syncZombies = pool(z => { const g = zombieModel(z.k); if (z.m) g.b.scale.x = -1; return g; }, (g, z, dt) => {
+const syncZombies = pool(z => { const g = zombieModel(z.k); if (z.m) g.b.scale.x = -1; if (z.who) for (const n of ['torso', 'legL', 'legR', 'shinL', 'shinR']) g.p[n].geometry = suit(n, COLORS[z.who.col]); return g; }, (g, z, dt) => {
   follow(g, z, dt); turn(g, z.h, dt); const age = g.age + (z.up ? 2 : 0);                         // up: didn't come out of the ground
   if (!!z.fz !== !!g.fz) {                                                                    // turn to ice, or thaw
     g.fz = z.fz; g.b.traverse(m => { if (!m.isMesh) return; m.userData.mat ??= m.material; m.material = z.fz ? MAT.frozen : m.userData.mat; });
@@ -1770,7 +1879,7 @@ const syncZombies = pool(z => { const g = zombieModel(z.k); if (z.m) g.b.scale.x
   if (stepped(g, dt) && big) { play('stomp', { x: z.x, z: z.z, vol: .8 }); if (!calm) shake = Math.max(shake, (chief ? .6 : .25) / (1 + Math.hypot(z.x - L.x, z.z - L.z) / 3)); }
   if ((g.voice = (g.voice ?? rnd(3)) - dt) <= 0) { g.voice = rnd(9, 3.5); play(VOICE[z.k], { x: z.x, z: z.z, vol: chief ? 1.4 : big ? 1 : .75, rate: PITCH[z.k] ?? 1, group: chief ? 'boss' : 'voice', max: 4 }); }
 }, g => {
-  if (!S || S.ph === 'lobby') return;
+  if (!S || S.ph === 'lobby') return; if (g.o?.who && S.players[g.o.who.id]?.st === 'up') { puff(g.position.x, 1, g.position.z, 50, { c0: 0xe8ffc8, c1: 0x6fae3c, s: .18, v: 6, up: 6, life: 1, g: 6 }); play('boxwin', { x: g.position.x, z: g.position.z, vol: 1 }); return; }      // alive again
   const { x, z } = g.position, c = cell(x, z), k = g.o?.k, f = S.flames.find(f => !f.ice && f.cells.includes(c)), zap = !f && S.traps.some(q => q.st === 'on' && q.cells.includes(c)); g.hot = !!f;
   if (!g.fz && !g.lp && g.age > 1.2 && !isBoss(k) && !['splitter', 'half', 'bomber', 'eater'].includes(k) && husks.length < (SET.low ? 4 : 14) && (zap || f && (f.fire || f.c !== c && Math.random() < .5))) {      // these stay on their feet for a moment
     husks.push({ g, t: 0, zap, life: rnd(1.35, 1), s: rnd(9) }); scene.add(g); play('die', { x, z, vol: .8, rate: k === 'tank' ? .7 : k === 'runner' ? 1.35 : 1 }); return;
@@ -1822,8 +1931,9 @@ const syncSpits = pool(q => { play('throw', { x: q.x, z: q.z, vol: .8, rate: 1.3
   if (g.age === dt) g.position.set(q.x, 1.3, q.z); else g.position.lerp(V0.set(q.x, 1.3, q.z), 1 - Math.exp(-30 * dt));
   puff(g.position.x, 1.3, g.position.z, 1, { c0: 0xc8ff4a, c1: 0x4a7a1a, s: .13, v: .6, up: .5, r: .05, life: .45, g: 5 });
 }, g => { puff(g.position.x, 1.3, g.position.z, 16, { c0: 0xc8ff4a, c1: 0x4a7a1a, s: .14, v: 4, up: 4, life: .6, g: 14 }); play('stick', { x: g.position.x, z: g.position.z, vol: .8 }); });
+const aura = {}, auraGeo = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2);
 const syncBombs = pool(b => {
-  const g = new THREE.Group(), m = bombModel(b.k); g.m = new THREE.Group(); g.m.position.y = .42; m.position.y = -.42; g.m.add(m); g.add(g.m);
+  const g = new THREE.Group(), m = bombModel(b.k, b.k ? 0 : S.players[b.o]?.look?.[0]); g.m = new THREE.Group(); g.m.position.y = .42; m.position.y = -.42; g.m.add(m); g.add(g.m);
   g.m.rotation.y = b.k === 'remote' || b.k === 'decoy' ? L.yaw : rnd(6.28); g.rest = g.m.quaternion.clone();
   play(b.v ? 'throw' : 'place', { x: b.x, z: b.z, vol: .7 }); return g;
 }, (g, b, dt) => {
@@ -1841,18 +1951,25 @@ const syncBombs = pool(b => {
   if (b.k === 'remote') return;
   const s = 1 + Math.sin(g.age * (6 + g.age * 6)) * .06, big = above() ? 1.7 : 1; g.scale.set(s * big, (2 - s) * big, s * big);
   V0.set(.115, .74, 0).applyMatrix4(g.m.matrixWorld);
-  if (Math.random() < .7) puff(V0.x, V0.y, V0.z, 1, { c0: b.k === 'ice' ? 0xe8fbff : 0xffe08a, c1: b.k === 'ice' ? 0x4fa8d8 : 0xd0461a, s: .08, v: 1.4, up: 2.5, r: .02, life: .35, g: 5 });
+  const U = UPS[b.up]; if (U && !b.v) {                     // an upgraded bomb shows what it will do
+    if (!g.aura) { g.aura = new THREE.Mesh(auraGeo, aura[b.up] ??= swirl(U.color)); g.aura.position.y = .05; g.add(g.aura); }
+    g.aura.material.uniforms.t.value = performance.now() / (b.up === 'pull' ? 250 : 1000) % 1000; g.aura.scale.setScalar(b.up === 'pull' ? 1 + .5 * ease(g.age - .6) : .7);
+    if (b.up === 'pull' && g.age > .7) { if (!g.sucks) { g.sucks = 1; play('throw', { x: b.x, z: b.z, vol: 1.4, rate: .35, rev: .7 }); } const a = rnd(6.28), d = rnd(5, 2); puff(b.x + Math.cos(a) * d, rnd(1.6, .1), b.z + Math.sin(a) * d, 1, { c0: 0xd9b0ff, c1: 0x3a1a6a, s: .12, v: 0, up: 0, life: .45, g: 0, vx: -Math.cos(a) * d * 2.2, vz: -Math.sin(a) * d * 2.2 }); }
+  }
+  if (Math.random() < .7) puff(V0.x, V0.y, V0.z, 1, { c0: U ? new THREE.Color(U.color).getHex() : b.k === 'ice' ? 0xe8fbff : 0xffe08a, c1: b.k === 'ice' ? 0x4fa8d8 : 0xd0461a, s: .08, v: 1.4, up: 2.5, r: .02, life: .35, g: 5 });
 }, g => g.hiss?.stop());
 
 /* perk machines and portals */
-const standG = Object.fromEntries(Object.entries(PERKS).map(([k, T]) => {
+let offer = 'fire';                                        // the upgrade the bomb works is showing you
+const standG = Object.fromEntries(Object.entries({ ...PERKS, forge: FORGE }).map(([k, T]) => {
   const g = build('perk', T.color), c = document.createElement('canvas'); c.width = 512; c.height = 376; const t = c.getContext('2d'), map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const paint = () => {
     t.fillStyle = '#0d1513'; t.fillRect(0, 0, 512, 376); t.textAlign = 'center'; t.fillStyle = T.color; t.font = '78px "Black Ops One",Impact,sans-serif';
-    T.name.toUpperCase().split(' ').forEach((w, i) => t.fillText(w, 256, 112 + i * 84, 460)); t.fillStyle = '#e9e4d0'; t.font = '700 60px "Barlow Condensed",sans-serif'; t.fillText(T.cost + ' points', 256, 310); map.needsUpdate = true;
+    (T.name ?? UPS[offer].name).toUpperCase().split(' ').forEach((w, i) => t.fillText(w, 256, 112 + i * 84, 460)); t.fillStyle = '#e9e4d0'; t.font = '700 60px "Barlow Condensed",sans-serif'; t.fillText(T.cost + ' points', 256, 310); map.needsUpdate = true;
   };
   paint(); document.fonts?.load('78px "Black Ops One"').then(paint);
   for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.32), new THREE.MeshBasicMaterial({ map })), a = i * Math.PI / 2; m.position.set(Math.sin(a) * 1.21, 1.62, Math.cos(a) * 1.21); m.rotation.y = a; g.add(m); }
+  if (k === 'forge') { g.top = bombModel(); g.top.scale.setScalar(1.9); g.top.position.y = 3; g.add(g.top); g.paint = paint; }
   g.visible = false; scene.add(g); return [k, g];
 }));
 const swirl = color => new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, c: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -1861,6 +1978,7 @@ const swirl = color => new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, c
 const PORTCOL = [0xb46bff, 0x3affc0], portG = PORTS.flatMap((w, i) => w.map(c => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5).rotateX(-Math.PI / 2), swirl(PORTCOL[i])); m.position.set(cx(c), .06, cz(c)); m.c = c; m.col = PORTCOL[i]; m.visible = false; scene.add(m); return m; }));
 function syncPlaces(W, now) {
   for (const k in standG) { const q = W.stands.find(q => q.k === k), g = standG[k]; g.visible = !!q; if (q) g.position.set(cx(q.c), 0, cz(q.c)); }
+  standG.forge.top.rotation.y = now / 1200; if (changed('offer', offer)) standG.forge.paint();
   for (const m of portG) {
     m.visible = W.map === 'crypt' && W.grid[m.c] === EMPTY; if (!m.visible) continue;
     m.material.uniforms.t.value = now / 1000 % 1000; if (Math.random() < .25) puff(m.position.x, .1, m.position.z, 1, { c0: m.col, c1: 0x120a20, s: .1, v: .4, up: 3, r: 1, life: 1.2 });
@@ -1887,7 +2005,7 @@ function syncBox(b, now, dt) {
 let shake = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const syncFlames = pool(f => {
-  if (f.fire) { scorch(f); const g = new THREE.Group(); g.position.set(cx(f.c), 0, cz(f.c)); return g; }
+  if (f.fire) { if (!f.burn) scorch(f); const g = new THREE.Group(); g.position.set(cx(f.c), 0, cz(f.c)); return g; }
   const x0 = cx(f.c), z0 = cz(f.c), gap = Math.hypot(x0 - L.x, z0 - L.z), size = Math.max(...f.cells.map(c => Math.hypot(cx(c) - x0, cz(c) - z0))) + C;
   shock(x0, z0, size * 1.7, f.ice ? 0x6fd0ff : 0xffa24a);
   if (!f.ice) {
@@ -1909,7 +2027,12 @@ const syncFlames = pool(f => {
   if (!calm) shake = Math.max(shake, 1.6 / (1 + Math.hypot(cx(f.c) - L.x, cz(f.c) - L.z) / 4));
   return new THREE.Group();
 }, (g, f, dt) => {                                       // a burning row keeps burning for a while
-  if (!f.fire || g.age > 1.3) return; const { x, z } = g.position, spot = () => rnd(1.3, -1.3);
+  if (!f.fire || g.age > (f.burn ? 3.7 : 1.3)) return; const spot = () => rnd(1.3, -1.3);
+  if (f.burn) {                                             // hellfire: low flames in every cell of the blast
+    for (const c of f.cells) { if (Math.random() < (SET.low ? 6 : 14) * dt) burn(cx(c) + spot(), rnd(.45, .1), cz(c) + spot(), { s: .75, grow: .5, v: .4, up: 2.4, life: .6 }); if (Math.random() < 1.5 * dt) puff(cx(c) + spot(), .4, cz(c) + spot(), 1, { c0: 0xffd070, c1: 0xc23a0a, s: .07, v: 1.2, up: 5, life: 1, g: 2 }); }
+    if ((g.crackle = (g.crackle ?? .1) - dt) < 0) { g.crackle = .9; play('fuse', { x: g.position.x, z: g.position.z, vol: .9, rate: .5 }); } return;
+  }
+  const { x, z } = g.position;
   for (let n = (SET.low ? 9 : 20) * dt * (g.age < .3 ? 2 : 1) + rnd(); n > 1; n--) burn(x + spot(), rnd(.5, .1), z + spot(), { s: 1.35, grow: .7, v: .6, up: 3, life: .6 });
   if (Math.random() < 3 * dt) burn(x + spot(), 1.8, z + spot(), { s: 1.5, grow: 1.2, v: .5, up: 1.8, life: 1.5, smoke: true });
   if (Math.random() < 8 * dt) puff(x, .4, z, 1, { c0: 0xffd070, c1: 0xc23a0a, s: .07, v: 1.5, up: 6, r: 1.2, life: 1, g: 2 });
@@ -1991,25 +2114,34 @@ const syncPlayers = pool(playerModel, (g, p, dt) => {
   const q = g.p, s = Math.sin(g.ph), down = p.st === 'down'; stride(g, g.ph, down ? .1 : .75);
   q.torso.rotation.set(down ? 0 : clamp(g.v * .03, 0, .2), s * .08, 0); q.head.rotation.x = Math.sin(g.age * 1.3) * .04;
   q.armL.rotation.x = s * .7; q.armR.rotation.x = -.75 - s * .15; q.foreL.rotation.x = -.45; q.foreR.rotation.x = -.95;
-  if (stepped(g, dt) && !down) play('step', { x: p.x, z: p.z, vol: .5 });
+  g.b.visible = p.st !== 'zed'; if (stepped(g, dt) && !down && g.b.visible) play('step', { x: p.x, z: p.z, vol: .5 });
   g.b.rotation.x = down ? -1.45 : 0; g.b.position.y = down ? .28 : Math.abs(s) * .04; g.visible = p.st !== 'dead';
   g.scale.setScalar(above() ? 1.9 : 1); const far = above() ? 1.6 : me()?.st === 'dead' ? Math.max(1, camera.position.distanceTo(g.position) / 9) : 1; g.sprite.scale.set(1.8 * far, .45 * far, 1);
   if (p.via && g.via !== p.via) warp(p.x, p.z); g.via = p.via;
-  if (p.st === 'dead' && g.o && g.o.st !== 'dead') { puff(p.x, 1, p.z, 40, { c0: new THREE.Color(COLORS[p.col]).getHex(), c1: 0x2a1a12, s: .3, v: 7, up: 8, life: 1, g: 12 }); play('die', { x: p.x, z: p.z, vol: .8 }); }
-  g.sprite.material.depthTest = S.vs && !above() && me()?.st !== 'dead';            // in versus, names don't show through walls
+  if (p.st === 'dead' && g.o && g.o.st !== 'dead' && g.o.st !== 'zed') { puff(p.x, 1, p.z, 40, { c0: new THREE.Color(COLORS[p.col]).getHex(), c1: 0x2a1a12, s: .3, v: 7, up: 8, life: 1, g: 12 }); play('die', { x: p.x, z: p.z, vol: .8 }); }
+  g.sprite.material.depthTest = S.vs && !above() && me()?.st === 'up';            // in versus, names don't show through walls, but zombies smell where you are
   const key = p.name + p.st + Math.round((p.rv || 0) * 20);
   if (g.key === key) return; g.key = key;
   const t = g.tag; t.clearRect(0, 0, 256, 64); t.font = '700 34px "Barlow Condensed",sans-serif'; t.textAlign = 'center'; t.lineWidth = 6; t.strokeStyle = '#000a';
-  const label = p.st === 'down' ? 'Revive ' + p.name : p.name; t.strokeText(label, 128, 36); t.fillStyle = p.st === 'down' ? '#ff7a5c' : COLORS[p.col]; t.fillText(label, 128, 36);
+  const label = p.st === 'down' ? 'Revive ' + p.name : p.name, title = p.st === 'zed' ? 'Zombie' : look(p, 'title').at > 1 ? look(p, 'title').name : ''; t.strokeText(label, 128, 36); t.fillStyle = p.st === 'down' ? '#ff7a5c' : COLORS[p.col]; t.fillText(label, 128, 36);
+  if (title && !p.rv) { t.font = '600 22px "Barlow Condensed",sans-serif'; t.strokeText(title, 128, 59); t.fillStyle = p.st === 'zed' ? '#a8d83a' : '#e9e4d0'; t.fillText(title, 128, 59); }
   if (p.rv) t.fillRect(28, 50, 200 * p.rv, 8);
   g.tex.needsUpdate = true;
 });
 
 /* the bomb in your hand */
 // Tinted once per player colour; drawn slightly brighter so it reads in the dark.
-const hand = new THREE.Group(), held = bombModel(); held.scale.setScalar(.25); held.position.y = -.105; hand.add(held); camera.add(hand);
+const hand = new THREE.Group(), held = bombModel(); let heldSkin = 0; held.scale.setScalar(.25); held.position.y = -.105; hand.add(held); camera.add(hand);
 let handY = 0, handModel = null, handCol = '';
-function dressHand(c) {
+// Your claws while you are a zombie: the forearms of a walker, reaching forward.
+const claws = new THREE.Group(); let swipe = 9, clawed = 0; claws.visible = false; camera.add(claws);
+for (const [n, x] of [['foreL', -.3], ['foreR', .3]]) { const m = new THREE.Mesh(partGeo('walker', MODELS.models.walker.findIndex(d => d.n === n)), MAT.skin); m.x = x; m.scale.setScalar(.95); claws.add(m); }
+function drawClaws(p, dt) {
+  if (p.hits !== clawed) { if (p.hits > clawed) { swipe = 0; play('attack', { vol: .6 }); } clawed = p.hits; } swipe += dt;
+  claws.children.forEach((m, i) => { const mine = p.hits % 2 === i, u = mine ? Math.sin(clamp(swipe / .32, 0, 1) * Math.PI) : 0, b = Math.sin(L.bob / 2 + i * 3) * .025; m.position.set(m.x * (1 - u * .8), -.3 + b + u * .12, -.35 - u * .3); m.rotation.set(1.75 + u * .5 + b, 0, m.x * (1 - u * 2.4)); });
+}
+function dressHand(c, skin) {
+  if (heldSkin !== skin) { heldSkin = skin; held.p.ball.material = skinMat[skin]; }
   if (handCol === c) return; handCol = c; if (handModel) hand.remove(handModel);
   handModel = build('hand', c); hand.add(handModel); hand.traverse(o => o.castShadow = false);
 }
@@ -2054,15 +2186,15 @@ let outT = 0;
 function hud(p, dt) {
   if (changed('wave', S.wave)) $('#wave svg').innerHTML = tally(S.wave);
   if (changed('sndPh', S.ph) && S.ph === 'break' && S.wave) play('clear', { vol: .6, rev: .5 });
-  const top = above(); $('#map').hidden = $('#dot').hidden = top; $('#hp').hidden = S.cl;
-  set($('#left'), S.cl ? S.ph !== 'play' ? `First to ${WINS} rounds` : S.tm > 0 ? `${Math.floor(S.tm / 60)}:${String(Math.floor(S.tm % 60)).padStart(2, 0)} left` : 'Sudden death' : S.ph === 'play' ? `${S.left + S.zombies.length} zombies left` : 'Between waves');
+  const top = above(); $('#map').hidden = $('#dot').hidden = top; $('#hp').hidden = S.cl || p.st === 'zed'; const last1 = alone();
+  set($('#left'), S.cl ? S.ph !== 'play' ? `First to ${WINS} rounds` : S.tm > 0 ? `${Math.floor(S.tm / 60)}:${String(Math.floor(S.tm % 60)).padStart(2, 0)} left` : 'Sudden death' : last1 ? `${last1 === p ? 'You are' : `${last1.name} is`} the last one alive: ${Math.max(0, Math.ceil(STAND - last1.stand))}s to win` : S.ph === 'play' ? `${S.left + S.zombies.length} zombies left` : 'Between waves');
   $('#hp i').style.width = p.hp / p.max * 100 + '%'; $('#hp i').style.background = p.hp < 40 ? 'var(--blood)' : 'var(--rot)';
   const mine = S.bombs.filter(b => b.o === myId && !b.k).length, armed = S.bombs.some(b => b.o === myId && b.k === 'remote');
   if (changed('spec', armed + JSON.stringify(p.sp))) { const e = $('#special'); e.replaceChildren(); if (armed || p.sp) { el('kbd', 'Q ', e); el('span', armed ? 'Set off the remote bomb' : `${SPECIAL[p.sp.k].name} x${p.sp.n}`, e).style.color = SPECIAL[armed ? 'remote' : p.sp.k].color; } }
   if (changed('spk', p.sp?.k) && p.sp) { say(SPECIAL[p.sp.k].name, SPECIAL[p.sp.k].tip); play('boxwin', { vol: .7 }); }
   for (const z of S.zombies) if (NEWS[z.k] && !met[z.k]) { met[z.k] = 1; say(...NEWS[z.k]); }
-  if (changed('perks', p.perks.join())) {
-    $('#perks').replaceChildren(...p.perks.map(k => { const e = el('span', PERKS[k].name); e.style.color = PERKS[k].color; return e; }));
+  if (changed('perks', p.perks.join() + p.up)) {
+    $('#perks').replaceChildren(...[p.up && UPS[p.up], ...p.perks.map(k => PERKS[k])].filter(Boolean).map(T => { const e = el('span', T.name); e.style.color = T.color; return e; }));
     const had = last.had ?? []; for (const k of p.perks) if (!had.includes(k)) { say(PERKS[k].name, PERKS[k].tip); play('buy', { vol: .7 }); }
     if (p.st === 'up' && p.hp < p.max && had.includes('life') && !p.perks.includes('life')) { say('Second chance used', 'You can buy it again.'); play('down', { vol: .7 }); } last.had = p.perks;
   }
@@ -2071,14 +2203,16 @@ function hud(p, dt) {
   if (changed('task', T1 ? T1.k + S.wave : '') && T1) { say('Challenge', `${TASKS[T1.k].text(T1.n)} for a free special bomb or perk.`); play('buy', { vol: .5, rate: .8 }); }
   set($('#boost'), ['x2', 'ammo'].filter(k => p[k] > 0).map(k => `${LUCK[k === 'x2' ? 'double' : k].name} ${Math.ceil(p[k])}s`).join('   '));
   const w1 = p.news; if (changed('news', w1?.n) && w1) {
-    const g = LUCK[w1.k] ?? SPECIAL[w1.k] ?? PERKS[w1.k];
+    const g = LUCK[w1.k] ?? SPECIAL[w1.k] ?? PERKS[w1.k] ?? UPS[w1.k];
     if (w1.t === 'task') { say('Challenge complete', `Your reward: ${g.name}. ${g.tip}`); play('clear', { vol: .7 }); }
     else { say(g.name, g.tip); play('boxwin', { vol: .8 }); if (w1.k === 'nuke') { play('boom', { vol: 1.6, rate: .4, rev: 1 }); if (!calm) { $('#flash').style.opacity = .85; shake = 1.6; } } }
   }
+  if (changed('myst', p.st) && last.myst0) { if (p.st === 'zed') { say('You are a zombie', 'Catch somebody to live again.'); play('groan', { vol: 1, rev: .6 }); } if (p.st === 'up' && last.myst0 === 'zed') { say('You are alive again', 'Stay alive this time.'); play('clear', { vol: .7 }); } } last.myst0 = p.st;
+  if (changed('alone', last1?.id) && last1) { say(last1 === p ? 'You are the last one alive' : `${last1.name} is the last one alive`, last1 === p ? `Hold out for ${Math.ceil(STAND - p.stand)} seconds to win.` : 'Catch them before the time runs out.'); play('down', { vol: .8, rev: .6 }); }
   comboCheck(); const weak = p.st === 'up' && !S.cl ? clamp(1 - p.hp / p.max / .42, 0, 1) : 0; $('#dying').style.opacity = weak * (calm ? .9 : .85 + .15 * Math.sin(performance.now() / 170));
   $('#flash').style.opacity = Math.max(0, $('#flash').style.opacity - dt * .9);
-  if (changed('game', S.ph === 'break' && !S.wave) && last.game || old === undefined) { old = best(bestKey()); beat1 = []; }      // what there was to beat when this game began
-  if (changed('rec', S.wave + S.ph) && !S.cl) { record(); if (S.ph === 'play' && old && S.wave === old.wave + 1 && bestKey()) say('New record', `You have never come this far on ${MAPS[S.map].name}.`); }
+  if (changed('game', S.ph === 'break' && !S.wave) && last.game || old === undefined) { old = best(bestKey()); beat1 = []; paid = earned(p); gained = 0; wasLevel = levelOf(ME.xp); }      // what there was to beat when this game began
+  if (changed('rec', S.wave + S.ph)) { record(); if (!S.cl && S.ph === 'play' && old && S.wave === old.wave + 1 && bestKey()) say('New record', `You have never come this far on ${MAPS[S.map].name}.`); }
   const boss = S.zombies.find(z => isBoss(z.k)), who = BOSSES[boss?.k]; $('#boss').hidden = !boss; if (boss) set($('#boss span'), who.name), $('#boss i').style.width = Math.max(0, boss.hp / boss.mhp * 100) + '%';
   if (changed('bossOn', !!boss)) {
     if (boss) { say(who.name, who.tip); play('boss', { vol: 1, rev: .6 }); }
@@ -2088,7 +2222,7 @@ function hud(p, dt) {
   const ev = S.ph === 'play' ? S.ev : '', was = last.ev; if (changed('ev', ev)) { if (ev) { say(EVENTS[ev].name, EVENTS[ev].tip); play('down', { vol: .8, rev: .7 }); } else if (was && S.ph === 'break') say(`${EVENTS[was].name} cleared`, `${BONUS} bonus points for everyone`); }
   if (changed('size', S.r) && S.r > START && S.ph === 'break') say('The map has grown', S.r === LARGEST ? 'This is as big as it gets. Look for new crates and the mystery box.' : 'Look for new crates and the mystery box in the new area.');
   if (changed('sudden', S.cl && S.ph === 'play' && S.tm <= 0) && last.sudden) { say('Sudden death', 'The walls are closing in.'); play('down', { vol: .8, rev: .6 }); }
-  set($('#pts'), S.cl ? `${p.win}/${WINS}` : p.pts); set($('#stats'), `Bombs ${p.ammo > 0 ? 'endless' : `${p.bombs - mine}/${p.bombs}`}   Blast ${p.range}   Speed ${p.spd + 1}${S.cl && p.kick ? '   Kick' : ''}`);
+  set($('#pts'), S.cl ? `${p.win}/${WINS}` : p.pts); set($('#stats'), p.st === 'zed' ? 'One blast kills you' : `Bombs ${p.ammo > 0 ? 'endless' : `${p.bombs - mine}/${p.bombs}`}   Blast ${p.range}   Speed ${p.spd + 1}${S.cl && p.kick ? '   Kick' : ''}`);
   if (changed('hp' + p.st, Math.ceil(p.hp)) && p.hp < (last.hpv ?? 0) - 1) { $('#hurt').style.opacity = 1; play(p.st === 'up' ? 'hurt' : 'down', { vol: .9 }); }
   last.hpv = p.hp;
   $('#hurt').style.opacity = Math.max(p.st === 'up' ? (1 - p.hp / p.max) * .5 : p.st === 'down' ? .8 : 0, $('#hurt').style.opacity - dt * 1.5);
@@ -2102,22 +2236,23 @@ function hud(p, dt) {
   if (changed('team', code + others.map(o => o.name + o.st + o.pts + o.win).join())) {
     const t = $('#team'); t.replaceChildren();
     if (code) el('span', `${S.cl ? 'Classic' : S.vs ? 'Versus' : 'Co-op'}, lobby ${code}`, t).id = 'code';
-    if (others.length > 1) for (const o of others) { const r = el('div', undefined, t); el('b', undefined, r).style.background = COLORS[o.col]; el('span', `${o.name}  ${S.cl ? `${o.win} won${o.st === 'dead' ? ', out' : ''}` : o.st === 'up' ? o.pts : o.st === 'down' ? 'needs a revive' : S.vs ? 'out' : 'back next wave'}`, r); }
+    if (others.length > 1) for (const o of others) { const r = el('div', undefined, t); el('b', undefined, r).style.background = COLORS[o.col]; el('span', `${o.name}  ${S.cl ? `${o.win} won${o.st === 'dead' ? ', out' : ''}` : o.st === 'up' ? o.pts : o.st === 'down' ? 'needs a revive' : o.st === 'zed' ? 'zombie' : S.vs ? 'dead' : 'back next wave'}`, r); }
   }
   let big = '', small = '';
   if (p.st === 'down') { big = 'You are down'; small = p.rv ? 'Being revived…' : `A teammate can revive you for ${Math.ceil(p.bleed)}s`; }
-  else if (p.st === 'dead') { if ((outT -= dt) > 0) { big = 'You are out'; small = S.cl ? 'You are back in the next round' : S.vs ? 'The last player standing wins' : 'You come back when this wave is cleared'; } }
+  else if (p.st === 'dead' && S.vs && !S.cl) { big = 'You are dead'; small = `You climb out as a zombie in ${Math.max(1, Math.ceil(p.back))}`; }
+  else if (p.st === 'dead') { if ((outT -= dt) > 0) { big = 'You are out'; small = S.cl ? 'You are back in the next round' : 'You come back when this wave is cleared'; } }
   else if ((flashT -= dt) > 0 && !waiting()) { big = flash; small = flashSub; }
   else if (waiting()) { big = !S.wave ? 'Get ready' : !S.last ? 'Nobody survived' : S.last.id === myId ? 'You win the round' : `${S.last.name} wins the round`; small = `Round ${S.wave + 1} starts in ${Math.max(1, Math.ceil(S.tm))}`; }
-  else if (S.ph === 'break') { big = S.wave ? 'Wave cleared' : S.vs ? 'Last one standing wins' : 'Get ready'; const next = BOSSES[bossOf(S.wave + 1)] ?? EVENTS[S.ev]; small = `${next ? `Next: ${next.name}` : 'Next wave'} in ${Math.max(0, Math.ceil(S.tm))}s. Press Enter to start now.`; }
+  else if (S.ph === 'break') { big = S.wave ? 'Wave cleared' : S.vs ? 'Be the last one alive' : 'Get ready'; const next = BOSSES[bossOf(S.wave + 1)] ?? EVENTS[S.ev]; small = `${next ? `Next: ${next.name}` : 'Next wave'} in ${Math.max(0, Math.ceil(S.tm))}s. Press Enter to start now.`; }
   set($('#msg .big'), big); set($('#msg p'), small);
   const shop = S.ph === 'break' && !S.cl && S.wave > 0 && p.st === 'up'; $('#shop').hidden = !shop; last.shopOpen = shop;
   if (shop && changed('shop', S.wave + JSON.stringify([p.pts, p.buy, p.bombs, p.range, p.spd]))) {
     $('#shop').replaceChildren(...SHOP.map((it, i) => { const full = p[it.k] >= it.max, r = el('div'); r.className = full || p.pts < price(p, i) ? 'no' : ''; el('kbd', i + 1, r); el('span', it.name, r); el('span', full ? 'Full' : price(p, i), r); return r; }));
   }
-  const hurt = p.st === 'up' && nearDowned(), box = p.st === 'up' && nearBox(), stand = p.st === 'up' && nearStand(), trap = p.st === 'up' && nearTrap(), T = stand && PERKS[stand.k];
+  const forge = p.st === 'up' && nearStand()?.k === 'forge', U = UPS[offer], hurt = p.st === 'up' && nearDowned(), box = p.st === 'up' && nearBox(), stand = p.st === 'up' && nearStand(), trap = p.st === 'up' && nearTrap(), T = stand && PERKS[stand.k];
   $('#hint').style.top = p.st === 'dead' ? '88%' : '';
-  set($('#hint'), p.st === 'dead' ? top ? 'WASD moves the view, Space closer, Shift further' : 'Free camera: WASD to fly, Space up, Shift down' : hurt ? `Hold E to revive ${hurt.name}` : p.slow > 0 ? 'Slowed by ice' : T ? p.perks.includes(stand.k) ? `${T.name}: you have this one` : `${p.pts >= T.cost ? 'Press E for ' : ''}${T.name}: ${T.tip} ${T.cost} points` : trap ? trap.st === 'on' ? 'The fence is on. Stay out of it.' : trap.st === 'cool' ? `The fence is cooling down: ${Math.ceil(trap.t)}s` : `${S.ph === 'play' && p.pts >= TRAP.cost ? 'Press E for the electric fence' : 'Electric fence'}: ${TRAP.sec} seconds, and it hurts you too. ${TRAP.cost} points` : !box ? '' : S.box.st === 'roll' ? 'Opening…' : p.pts >= BOX_COST ? `Press E for a random special bomb (${BOX_COST} points)` : `Mystery box: ${BOX_COST} points`);
+  set($('#hint'), p.st === 'dead' ? top ? 'WASD moves the view, Space closer, Shift further' : 'Free camera: WASD to fly, Space up, Shift down' : hurt ? `Hold E to revive ${hurt.name}` : p.slow > 0 ? 'Slowed by ice' : p.st === 'zed' ? p.hits < 3 ? 'Space or click to claw players and crates' : '' : forge ? `${p.up === offer ? `Your bombs have ${U.name}.` : `${p.pts >= FORGE.cost ? 'Press E for ' : ''}${U.name}: ${U.tip} ${FORGE.cost} points${p.up ? `, instead of ${UPS[p.up].name}` : ''}.`} R shows the next one` : T ? p.perks.includes(stand.k) ? `${T.name}: you have this one` : `${p.pts >= T.cost ? 'Press E for ' : ''}${T.name}: ${T.tip} ${T.cost} points` : trap ? trap.st === 'on' ? 'The fence is on. Stay out of it.' : trap.st === 'cool' ? `The fence is cooling down: ${Math.ceil(trap.t)}s` : `${S.ph === 'play' && p.pts >= TRAP.cost ? 'Press E for the electric fence' : 'Electric fence'}: ${TRAP.sec} seconds, and it hurts you too. ${TRAP.cost} points` : !box ? '' : S.box.st === 'roll' ? 'Opening…' : p.pts >= BOX_COST ? `Press E for a random special bomb (${BOX_COST} points)` : `Mystery box: ${BOX_COST} points`);
 }
 const mg = $('#map').getContext('2d');
 function minimap() {
@@ -2125,7 +2260,7 @@ function minimap() {
   const square = (i, gap = 0) => { const x = Math.floor((i % N - o) * u), z = Math.floor((Math.floor(i / N) - o) * u), w = Math.ceil(u) - 2 * gap; mg.fillRect(x + gap, z + gap, w, w); };
   mg.fillStyle = '#16231f'; mg.fillRect(0, 0, 190, 190);
   S.grid.forEach((g, i) => { if (g && reach(i) <= S.r) { mg.fillStyle = g === WALL ? '#5f6f69' : g === BOX ? '#ffd23a' : '#8f6238'; square(i, g > 1 ? 1 : 0); } });
-  for (const q of S.stands) mg.fillStyle = PERKS[q.k].color, square(q.c);
+  for (const q of S.stands) mg.fillStyle = (PERKS[q.k] ?? FORGE).color, square(q.c);
   for (const q of S.traps) { mg.fillStyle = q.st === 'on' ? '#9fe8ff' : '#7fb8d055'; q.cells.forEach(c => square(c)); mg.fillStyle = q.st === 'idle' ? '#d9a520' : '#7a6a3a'; square(q.c, 2); }
   for (const b of S.bombs) if (!b.v) for (const c of blastCells(S.grid, b.c, b.range)) mg.fillStyle = b.k === 'ice' ? '#5ac8ff66' : '#ff5a1a66', square(c);
   if (S.dragon) { mg.fillStyle = '#ff2a0a99'; for (const c of dragonRow(S.dragon).slice(dragonBurnt(S.dragon))) if (S.grid[c] !== WALL) square(c); }
@@ -2135,7 +2270,7 @@ function minimap() {
   for (const m of portG) if (m.visible) dot(cx(m.c), cz(m.c), 4, '#' + m.col.toString(16).padStart(6, 0));
   for (const d of S.drops) dot(cx(d.c), cz(d.c), LUCK[d.k] ? 5 : 2.5, DROP[d.k]);
   if (!(S.ev === 'fog' && S.ph === 'play')) for (const z of S.zombies) dot(z.x, z.z, isBoss(z.k) ? 7 : z.k === 'tank' ? 4.5 : 3, z.fz ? '#8fd8ff' : ({ boss: '#ff4a2a', ram: '#ff4a2a', caller: '#ff4a2a', bomber: '#ff8a2a', spitter: '#e6ff5a', crawler: '#d8d0c4', half: '#d8d0c4', splitter: '#ff9a8a', shield: '#b9c6d2', leaper: '#6fd0ff', screamer: '#ff7ad0', stitcher: '#b98aff', eater: '#ffd23a' })[z.k] ?? '#b6e04a');
-  for (const p of Object.values(S.players)) if (p.id !== myId && p.st !== 'dead') dot(p.x, p.z, 4, p.st === 'down' ? '#ff4a2a' : COLORS[p.col]);
+  for (const p of Object.values(S.players)) if (p.id !== myId && p.st !== 'dead') dot(p.x, p.z, p.st === 'zed' ? 3 : 4, p.st === 'down' ? '#ff4a2a' : COLORS[p.col]);
   mg.save(); mg.translate((L.x - edge) * k, (L.z - edge) * k); mg.rotate(-L.yaw); mg.fillStyle = '#fff'; mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(-5, 5); mg.fill(); mg.restore();
 }
 const tooFew = () => S.vs && Object.keys(S.players).length < 2;
@@ -2156,20 +2291,21 @@ function screens(p) {
     set($('#lobbyinfo'), solo ? S.cl ? "One hit and you're out. Upgrades are in the crates. First to 3 rounds wins." : 'Survive as many waves as you can. Points buy upgrades and perks.' : mode === 'host' ? 'Send this code to your friends. They can also join after you start.' : 'Waiting for the host to start.');
     $('#bstart').hidden = mode === 'client'; $('#bstart').disabled = tooFew();
     $('#modes').disabled = mode === 'client'; $(`#modes [value=${S.cl ? 'classic' : S.vs ? 'versus' : 'coop'}]`).checked = true;
-    set($('#modeinfo'), S.cl ? "No zombies. One hit and you're out." : S.vs ? 'Last player standing wins. Zombies attack everyone.' : 'Survive the waves together and revive each other.');
+    set($('#modeinfo'), S.cl ? "No zombies. One hit and you're out." : S.vs ? `Die and you come back as a zombie. Be the only one alive for ${STAND} seconds to win.` : 'Survive the waves together and revive each other.');
     $('#maps').disabled = $('#skill').disabled = mode === 'client'; $(`#maps [value=${S.pick}]`).checked = true; set($('#mapinfo'), MAPS[S.pick]?.tip ?? 'A different one every game.');
     $('#skill').hidden = !S.cl || !P.some(p => p.bot); $(`#skill [value="${S.skill}"]`).checked = true;
+    $('#hard').hidden = S.cl; $('#hard').disabled = mode === 'client'; $(`#hard [value="${HARD.indexOf(tough())}"]`).checked = true; set($('#hardinfo'), tough().tip);
     $('#views').hidden = !S.cl; $('#views').disabled = mode === 'client'; $(`#views [value=${S.top ? 'top' : 'eyes'}]`).checked = true;
     const top1 = best(bestKey()); set($('#best'), top1 && MAPS[S.pick] ? `Your best here${mode === 'solo' ? '' : ' together'}: ${bestText(top1)}` : '');
     set($('#need'), tooFew() ? `${S.cl ? 'Classic' : 'Versus'} needs at least 2 players.${S.cl ? ' Add a computer opponent or wait for a friend.' : ''}` : '');
-    if (changed('lob', P.map(p => p.id + p.name + p.col).join())) $('#lobbylist').replaceChildren(...P.map(p => { const d = el('div', p.name + (p.id === 'p0' ? ' (host)' : '')); d.style.color = COLORS[p.col]; return d; }));
+    if (changed('lob', P.map(p => p.id + p.name + p.col + p.look).join())) $('#lobbylist').replaceChildren(...P.map(p => { const d = el('div', p.name + (p.id === 'p0' ? ' (host)' : '')); d.style.color = COLORS[p.col]; if (look(p, 'title').at > 1) el('small', ' ' + look(p, 'title').name, d); return d; }));
   }
   if (want === 'pause') { $('#keyscl').hidden = !S.cl; $('#keysz').hidden = S.cl; $('#keyscl span').hidden = above(); set($('#ptitle'), mode === 'solo' ? 'Paused' : 'Game is running'); set($('#pinfo'), mode === 'solo' ? S.cl ? 'Your opponents will wait.' : 'The zombies will wait.' : 'It keeps going for everyone while you are here.'); }
   if (want === 'over') { $('#bagain').hidden = mode === 'client'; $('#bagain').disabled = tooFew(); }
   if (want === 'over' && changed('res', S)) {
     set($('#otitle'), !S.vs ? 'Everyone is down' : !S.win ? 'Nobody survived' : S.win.id === myId ? 'You win' : `${S.win.name} wins`);
-    set($('#otext'), S.cl ? `The match took ${S.wave} rounds.` : S.vs && !S.wave ? 'It was over before the first wave.' : S.vs ? `The match ended in wave ${S.wave}.` : `You made it to wave ${S.wave}.`);
-    record(); const b = best(bestKey()); set($('#obest'), !b ? '' : beat1.length ? `New record: ${beat1.map(k => ({ wave: `wave ${b.wave} (was ${old.wave})`, pts: `${b.pts.toLocaleString('en')} points earned`, kills: `${b.kills} kills` })[k]).join(', ')}` : `Your best on ${MAPS[S.map].name}: ${bestText(b)}`);
+    set($('#otext'), S.cl ? `The match took ${S.wave} rounds.` : S.vs && !S.wave ? 'It was over before the first wave.' : S.vs ? `The match ended in wave ${S.wave}.` : `You made it to wave ${S.wave}${tough() === HARD[1] ? '' : ` on ${tough().name}`}.`);
+    record(); set($('#oxp'), xpText()); showLooks(); const b = best(bestKey()); set($('#obest'), !b ? '' : beat1.length ? `New record: ${beat1.map(k => ({ wave: `wave ${b.wave} (was ${old.wave})`, pts: `${b.pts.toLocaleString('en')} points earned`, kills: `${b.kills} kills` })[k]).join(', ')}` : `Your best on ${MAPS[S.map].name}: ${bestText(b)}`);
     $('#blobby').hidden = mode === 'client'; set($('#blobby'), mode === 'solo' ? 'Change settings' : 'Back to lobby');
     const row = (tag, vals) => { const r = el('tr'); vals.forEach(v => el(tag, v, r)); return r; }, vs = S.vs;
     $('#over thead').replaceChildren(row('th', S.cl ? ['Player', 'Rounds won', 'Knockouts'] : ['Player', ...(vs ? ['Knockouts'] : []), 'Zombies', 'Points left']));
@@ -2188,9 +2324,9 @@ function frame(now) {
   if (changed('view', top)) { camera.fov = top ? 40 : 78; camera.updateProjectionMatrix(); }
   const map = S?.map ?? 'yard', out = ingame && p.st === 'dead'; if (changed('dress', map)) dress(map); weather(map, top, out, dt);
   if (ingame) {
-    if (p.tp !== L.tp) { L.x = p.x; L.z = p.z; L.tp = p.tp; L.vx = L.vz = 0; if (p.via) top || warp(p.x, p.z); else { L.pitch = 0; camera.position.y = 1.65; } if (S.cl && !p.via) L.yaw = p.z < HALF ? Math.PI : 0; }     // classic starts in a corner: face the arena
+    if (p.tp !== L.tp) { L.x = p.x; L.z = p.z; L.tp = p.tp; L.vx = L.vz = 0; if (p.via) top || warp(p.x, p.z); else { L.pitch = 0; camera.position.y = p.st === 'zed' ? .1 : 1.65; if (p.st === 'zed') L.yaw = Math.atan2(L.x - HALF, L.z - HALF); } if (S.cl && !p.via) L.yaw = p.z < HALF ? Math.PI : 0; }     // classic starts in a corner: face the arena
     let f = 0, r = 0;
-    if (playing() && p.st === 'up' && !waiting()) {
+    if (playing() && moving(p) && !waiting()) {
       f = !!(keys.KeyW || keys.ArrowUp) - !!(keys.KeyS || keys.ArrowDown); r = !!(keys.KeyD || keys.ArrowRight) - !!(keys.KeyA || keys.ArrowLeft);
       const v = pace(p) * (p.slow > 0 ? .5 : 1) / (Math.hypot(f, r) || 1), yaw = top ? 0 : L.yaw, s = Math.sin(yaw), c = Math.cos(yaw), grip = map === 'ice' ? 1 - Math.exp(-2.6 * dt) : 1;      // on ice you keep going for a while
       const wx = (-s * f + c * r) * v, wz = (-c * f - s * r) * v, sideways = Math.abs(wx) > Math.abs(wz), sx = sideways ? Math.sign(wx) : 0, sz = sideways ? 0 : Math.sign(wz), ox = L.x, oz = L.z;
@@ -2218,18 +2354,18 @@ function frame(now) {
     }
     const has = p.st === 'up' && (p.ammo > 0 || S.bombs.filter(b => b.o === myId).length < p.bombs);
     handY += ((has ? 0 : -.6) - handY) * (1 - Math.exp(-12 * dt));
-    hand.position.set(.34 + Math.sin(L.bob / 2) * .012, -.36 + handY + Math.abs(Math.cos(L.bob / 2)) * .012, -.68); hand.rotation.set(.12, -.12, 0); dressHand(COLORS[p.col]);
+    hand.position.set(.34 + Math.sin(L.bob / 2) * .012, -.36 + handY + Math.abs(Math.cos(L.bob / 2)) * .012, -.68); hand.rotation.set(.12, -.12, 0); dressHand(look(p, 'glove').color ?? COLORS[p.col], LOOKS.skin.indexOf(look(p, 'skin'))); drawClaws(p, dt);
     hud(p, dt); if (!top) minimap();
   } else {
     const a = now / 14000; camera.position.set(HALF + Math.sin(a) * 25, 13, HALF + Math.cos(a) * 25); camera.lookAt(HALF, 0, HALF);
     L.tp = -1;
   }
-  hand.visible = torch.visible = !!ingame && !top && !out;
+  const undead = !!ingame && p.st === 'zed'; hand.visible = !!ingame && !top && !out && !undead; torch.visible = !!ingame && !top && !out; claws.visible = undead; if (changed('undead', undead)) $('#view').classList.toggle('zed', undead && !SET.low);
   const room = Math.max(0, (ingame ? S.r : START) - START) * C, follow = v => HALF + clamp(Math.round((v - HALF) / 6) * 6, -room, room);   // shadows reach 42 m, so they follow you on bigger maps
   moon.target.position.set(follow(camera.position.x), 0, follow(camera.position.z)); moon.position.copy(moon.target.position).add(V0.set(-24, 42, -15)); disc.position.copy(moon.target.position).add(V0.set(-60, 62, -40));
   const W = ingame ? S : { zombies: [], bombs: [], flames: [], drops: [], players: {}, box: null, stands: [], traps: [], spits: [] };
   if (map === 'ice') for (let i = 0; i < 2; i++) puff(camera.position.x + rnd(14, -14), top ? 6 : 7, (top ? HALF : camera.position.z) + rnd(14, -14), 1, { c0: 0xffffff, c1: 0xbfe0ff, s: .06, v: .8, life: 3, g: 1.2 });      // snow
-  syncZombies(W.zombies, dt); syncRemains(W.remains ?? [], dt); syncBombs(W.bombs, dt); syncFlames(W.flames, dt); syncDrops(W.drops, dt); syncDragon(W.dragon ? [W.dragon] : [], dt); syncBox(W.box, now, dt); syncSpits(W.spits, dt); syncPlaces(W, now); syncTraps(W, dt);
+  syncZombies([...W.zombies, ...Object.values(W.players).filter(o => o.st === 'zed' && o.id !== myId).map(o => ({ i: 'z' + o.id, k: 'walker', x: o.x, z: o.z, h: o.yaw + Math.PI, hp: 1, mhp: 1, hits: o.hits, who: o }))], dt); syncRemains(W.remains ?? [], dt); syncBombs(W.bombs, dt); syncFlames(W.flames, dt); syncDrops(W.drops, dt); syncDragon(W.dragon ? [W.dragon] : [], dt); syncBox(W.box, now, dt); syncSpits(W.spits, dt); syncPlaces(W, now); syncTraps(W, dt);
   syncPlayers(Object.values(W.players).flatMap(o => o.id !== myId ? [o] : top ? [{ ...o, x: L.x, z: L.z, yaw: L.yaw }] : []), dt);
   danger.count = 0; const cells = new Map(); for (const b of W.bombs) if (!b.v) for (const c of blastCells(S.grid, b.c, b.range)) if (cells.get(c) !== 0xff5a1a) cells.set(c, b.k === 'ice' ? 0x3ab4ff : 0xff5a1a);
   if (W.cl && W.ph === 'play' && W.tm < 1.5) for (const c of spiral().slice(W.sd, W.sd + 4)) cells.set(c, 0xffe14a);          // where the next walls land
@@ -2261,16 +2397,19 @@ $('#modes').onchange = e => { if (mode === 'host') { S.vs = e.target.value !== '
 $('#bots').onchange = e => { if (mode !== 'client') { S.bots = +e.target.value; seatBots(); } };
 $('#maps').onchange = e => { if (mode !== 'client') { S.pick = e.target.value; S.map = MAPS[S.pick] ? S.pick : 'yard'; S.grid = emptyGrid(START, S.map); } };
 $('#skill').onchange = e => { if (mode !== 'client') S.skill = +e.target.value; };
+$('#hard').onchange = e => { if (mode !== 'client') S.hard = +e.target.value; };
+$('#blook').onclick = () => { showLooks(); $('#looks').showModal(); };
+$('#looks').onchange = e => { ME[e.target.name.slice(1)] = +e.target.value; saveMe(); };
 $('#bbots').onclick = () => { audio(); beLocal('solo'); S.vs = S.cl = true; S.bots = 3; seatBots(); };
 $('#views').onchange = e => { if (mode !== 'client') S.top = e.target.value === 'top'; };
 $('#blobby').onclick = () => { const { players } = S; S = newState('lobby', S); S.players = players; };
 $('#bresume').onclick = () => { if (noLock) paused = false; else grab(); };
 document.querySelectorAll('.bset').forEach(b => b.onclick = () => $('#settings').showModal());
 $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; applySettings(); };
-applySettings();
+applySettings(); showLooks();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, earned, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
