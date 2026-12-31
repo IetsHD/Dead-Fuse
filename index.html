@@ -112,7 +112,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <div id="msg"><div class="big"></div><p></p></div>
   <div id="shop" hidden></div>
   <div id="hint"></div>
-  <div id="boss" hidden><span>The Gravedigger</span><div><i></i></div></div>
+  <div id="boss" hidden><span></span><div><i></i></div></div>
   <div id="wave"><svg viewBox="0 0 400 74" height="74"></svg><div id="left"></div></div>
   <div id="hp"><i></i></div>
   <div id="gear"><div id="pts" class="big"></div><div id="perks"></div><div id="special"></div><div id="stats"></div></div>
@@ -271,8 +271,26 @@ const ZOMBIES = {
   crawler: { hp: 1, speed: 3.1, dmg: 20, reach: 1.35, pts: 140 },   // goes underneath crates; kicked bombs roll over it
   spitter: { hp: 1, speed: 2,   dmg: 20, reach: 1.35, pts: 150 },   // keeps its distance and spits acid
   bomber:  { hp: 1, speed: 2.7, dmg: 0,  reach: 1.5,  pts: 160 },   // blows up when it dies or reaches you
-  boss:   { hp: 12, speed: 2.1, dmg: 60, reach: 2.2, pts: 1000 },   // every 5th wave; hp grows with players and waves
+  boss:   { hp: 12, speed: 2.1, dmg: 60, reach: 2.2, pts: 1000 },   // bosses take turns, one every 5th wave; hp grows with players and waves
+  ram:    { hp: 12, speed: 2.2, dmg: 50, reach: 2.2, pts: 1000 },   // charges down corridors until it hits a wall
+  caller: { hp: 8,  speed: 1.7, dmg: 40, reach: 2,   pts: 1000 },   // keeps its distance, spits, and calls crawlers
 };
+const BOSSES = {
+  boss:   { name: 'The Gravedigger', tip: 'It throws bombs back. Hit it right after a throw, or stick one to it.' },
+  ram:    { name: 'The Ram', tip: 'It charges along the red line. Step aside: when it hits a wall it is stunned and takes double damage.' },
+  caller: { name: 'The Gravecaller', tip: 'It calls crawlers out of the ground. Hurt it while its arms are up to stop the call.' },
+};
+const isBoss = k => k in BOSSES, bossOf = wave => wave && wave % 5 === 0 ? Object.keys(BOSSES)[(wave / 5 - 1) % 3] : '';
+const BONUS = 500, EVENTS = {      // special waves. from: first wave; n: how many zombies, compared with a normal wave, all of that kind
+  fog:    { from: 3, name: 'Thick fog', tip: "You can't see far, and they are not on your map. Listen." },
+  runner: { from: 3, n: .8, name: 'Stampede', tip: 'Nothing but runners.' },
+  bomber: { from: 6, n: .6, name: 'Bomber rush', tip: 'Nothing but bombers. One blast can set off the whole pack.' },
+};
+// Chosen when the wave before it ends, so you can prepare. Never on a boss wave or twice in a row, and likelier the longer it has been.
+function pickEvent() {
+  const next = S.wave + 1, gap = next - S.evAt, all = Object.keys(EVENTS).filter(k => EVENTS[k].from <= next && k !== S.evLast); S.ev = '';
+  if (next % 5 && gap > 1 && all.length && Math.random() < gap * .2) { S.ev = S.evLast = all[Math.floor(rnd(all.length))]; S.evAt = next; }
+}
 const SHOP = [
   { k: 'bombs', name: 'Extra bomb', cost: 500, max: 7 },
   { k: 'range', name: 'Longer blast', cost: 500, max: 7 },
@@ -302,7 +320,7 @@ let S = null;            // shared game state; clients get a copy of it from the
 let ids = 1, flow = [], flowBoss = null, flowDecoy = null, flowT = 0, crateHp = {};
 
 // vs: players can hurt each other. cl: classic rules (always together with vs). top: classic seen from above.
-const newState = (ph, { vs = false, cl = false, top = true, bots = 0, skill = 1, pick = 'yard', map = pick === 'random' ? 'yard' : pick } = {}) => ({ ph, vs, cl, top, bots, skill, pick, map, stands: [], spits: [], sd: 0, end: 0, last: null, win: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(START, map), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
+const newState = (ph, { vs = false, cl = false, top = true, bots = 0, skill = 1, pick = 'yard', map = pick === 'random' ? 'yard' : pick } = {}) => ({ ph, vs, cl, top, bots, skill, pick, map, stands: [], spits: [], ev: '', evLast: '', evAt: 1, sd: 0, end: 0, last: null, win: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(START, map), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
 const mkPlayer = (id, name, col) => ({ id, name, col, x: cx(at(MID, MID)), z: cz(at(MID, MID)), yaw: 0, tp: 0 });
 
 // Co-op starts together in the middle, versus starts far apart.
@@ -473,8 +491,8 @@ function wallUp(from, chance) {
 }
 function startWave() {
   S.ph = 'play'; S.wave++; S.tm = 1.5;
-  S.left = Math.round((5 + S.wave * 3) * (1 + .5 * (Object.keys(S.players).length - 1)));
-  if (S.wave % 5 === 0) { S.left = Math.round(S.left / 2); spawnZombie('boss'); }
+  S.left = Math.round((5 + S.wave * 3) * (1 + .5 * (Object.keys(S.players).length - 1)) * (EVENTS[S.ev]?.n ?? 1));
+  const boss = bossOf(S.wave); if (boss) { S.left = Math.round(S.left / 2); spawnZombie(boss); }
 }
 function spawnZombie(kind) {
   const ups = Object.values(S.players).filter(p => p.st === 'up');
@@ -482,9 +500,12 @@ function spawnZombie(kind) {
   const far = all.filter(c => gap(c) > 12).sort((a, b) => gap(a) - gap(b)).slice(0, 6), pick = far.length ? far : all;   // not in your face, not a mile away
   const c = pick[Math.floor(rnd(pick.length))];
   let r = Math.random();
-  const k = kind ?? COMING.find(([, wave, chance]) => S.wave >= wave && (r -= chance) < 0)?.[0] ?? 'walker';
-  const hp = ZOMBIES[k].hp + (k === 'boss' ? 6 * (Object.keys(S.players).length - 1) + 8 * (S.wave / 5 - 1) : 0);
-  S.zombies.push({ i: ids++, k, x: cx(c) + rnd(.6, -.6), z: cz(c) + rnd(.6, -.6), h: 0, hp, mhp: hp, age: 0, cd: .3 });
+  const k = kind ?? (EVENTS[S.ev]?.n && S.ev || COMING.find(([, wave, chance]) => S.wave >= wave && (r -= chance) < 0)?.[0]) ?? 'walker';
+  addZombie(k, c);
+}
+function addZombie(k, c, more) {
+  const hp = ZOMBIES[k].hp + (isBoss(k) ? 6 * (Object.keys(S.players).length - 1) + 8 * (S.wave / 5 - 1) : 0);
+  S.zombies.push({ i: ids++, k, x: cx(c) + rnd(.6, -.6), z: cz(c) + rnd(.6, -.6), h: 0, hp, mhp: hp, age: 0, cd: .3, ...more });
 }
 // Steps to the nearest target for every cell; crates can be dug through at a cost, so zombies weigh digging vs walking round.
 function flowTo(targets, dig) {
@@ -508,14 +529,14 @@ function hurtPlayer(p, dmg, owner) {
   if (by && by !== p) { by.pts += KO_POINTS; by.kos++; }
 }
 function hurtZombie(z, dmg, owner) {
-  z.hp -= dmg;
+  z.hp -= dmg; if (z.call > 0) { z.call = 0; z.rest = 4; }       // stops the Gravecaller's call
   if (z.hp > 0 || z.dead) return;
   z.dead = true;
   const p = S.players[owner];
-  if (p) { p.pts += ZOMBIES[z.k].pts; p.kills++; }
+  if (p) { p.pts += z.called ? 20 : ZOMBIES[z.k].pts; p.kills++; }
   if (z.k === 'bomber') addBomb('bomber', cell(z.x, z.z), { range: 1, t: p ? .4 : .9, own: owner });      // killed: goes off at once. Reached you: just time to run
-  if (z.k === 'boss') {                          // everyone shares the reward
-    for (const q of Object.values(S.players)) q.pts += 500;
+  if (isBoss(z.k)) {                             // everyone shares the reward
+    for (const q of Object.values(S.players)) q.pts += BONUS;
     const c = cell(z.x, z.z); ['bombs', 'range', 'spd'].forEach((k, i) => { const at = [c, ...DIRS.map(d => c + d)].filter(n => S.grid[n] === EMPTY)[i]; if (at) S.drops.push({ i: ids++, c: at, k }); });
   }
 }
@@ -553,12 +574,12 @@ function moveBomb(b, dt) {
   const v = b.v, bodies = [...S.zombies.filter(z => z.age > 1.1), ...Object.values(S.players).filter(p => p.st === 'up' && S.vs && p.id !== b.o)];
   if (v) {
     const u = Math.min(1, (v.t += dt) / v.T); b.x = v.x0 + (v.x - v.x0) * u; b.z = v.z0 + (v.z - v.z0) * u; b.y = v.y0 * (1 - u) + v.h * 4 * u * (1 - u);
-    const hit = b.k === 'sticky' && b.o !== 'boss' && bodies.find(e => Math.hypot(e.x - b.x, e.z - b.z) < (e.k === 'boss' ? 1.5 : 1.05));
+    const hit = b.k === 'sticky' && b.o !== 'boss' && bodies.find(e => Math.hypot(e.x - b.x, e.z - b.z) < (isBoss(e.k) ? 1.5 : 1.05));
     if (hit) { b.on = hit.i ?? hit.id; b.v = null; } else if (u === 1) { b.v = null; b.y = 0; }
     if (S.grid[cell(b.x, b.z)] === EMPTY || !b.v) b.c = cell(b.x, b.z);
   } else if (b.on) {
     const e = S.zombies.find(z => z.i === b.on) || S.players[b.on];
-    if (e && !e.dead && e.st !== 'dead') { b.x = e.x; b.z = e.z; b.y = e.k === 'boss' ? 1.9 : 1.1; b.c = cell(b.x, b.z); } else { b.on = null; b.y = 0; }
+    if (e && !e.dead && e.st !== 'dead') { b.x = e.x; b.z = e.z; b.y = isBoss(e.k) ? 1.9 : 1.1; b.c = cell(b.x, b.z); } else { b.on = null; b.y = 0; }
   } else if (b.d) {
     b.p += 9 * dt / C;
     if (b.p >= 1) { b.f += b.d; b.p--; if (!cellFree(b.f + b.d, b)) b.p = b.d = 0; }
@@ -569,6 +590,28 @@ function moveBomb(b, dt) {
 }
 // Everything a player may ask the host to do. Input may come from another computer, so check it.
 const sees = (a, b) => { const d = Math.hypot(b.x - a.x, b.z - a.z); for (let i = .5; i < d; i += .5) if (S.grid[cell(a.x + (b.x - a.x) * i / d, a.z + (b.z - a.z) * i / d)] !== EMPTY) return false; return true; };
+// The direction (+-1 or +-N) of somebody in the same corridor with only crates in between, or 0.
+function lane(a, b) {
+  let c = cell(a.x, a.z); const to = cell(b.x, b.z), d = c === to ? 0 : Math.floor(c / N) === Math.floor(to / N) ? Math.sign(to - c) : c % N === to % N ? Math.sign(to - c) * N : 0;
+  for (; d && c !== to; c += d) if (S.grid[c] === WALL || S.grid[c] === BOX) return 0;
+  return d;
+}
+// The Ram: aims, runs until it hits a wall, then is stunned. True while it is busy with that.
+function charge(z, [dist, p], ups, dt, chill) {
+  if (z.stun > 0) { z.stun -= dt; return true; }
+  if (!z.aim) {
+    const d = z.rest <= 0 && dist > 3.5 && dist < 25 && lane(z, p); if (!d) return false;
+    z.aim = d; z.w = .9; z.h = Math.atan2(d % N, Math.trunc(d / N)); return true;
+  }
+  if (z.w > 0) { z.w -= dt; return true; }
+  const dx = z.aim % N, dz = Math.trunc(z.aim / N), c = cell(z.x, z.z), n = cell(z.x + dx * 1.1, z.z + dz * 1.1), v = 13 * (chill ? .5 : 1) * dt; z.run = 1;
+  if (S.grid[n] === CRATE) { S.grid[n] = EMPTY; delete crateHp[n]; }
+  if (S.grid[n] !== EMPTY) { z.aim = z.run = 0; z.stun = 2.8; z.rest = 4.5; return true; }
+  z.x += dx ? dx * v : (cx(c) - z.x) * Math.min(1, dt * 10); z.z += dz ? dz * v : (cz(c) - z.z) * Math.min(1, dt * 10);
+  for (const b of S.bombs) if (lying(b) && Math.hypot(b.x - z.x, b.z - z.z) < 1.4) b.t = Math.min(b.t, .03);      // lay one in its path
+  for (const o of ups) if (o.inv <= 0 && Math.hypot(o.x - z.x, o.z - z.z) < 1.5) { hurtPlayer(o, ZOMBIES.ram.dmg); o.inv = 1; }
+  return true;
+}
 const waiting = () => S.cl && S.ph === 'break';          // classic: nobody moves until the round starts
 function handle(p, m) {
   if (!p || !m) return;
@@ -624,8 +667,8 @@ function step(dt) {
     for (const e of [...P, ...S.zombies]) {
       if (f.hit.has(e) || !f.cells.includes(cell(e.x, e.z))) continue;
       f.hit.add(e);
-      if (f.ice) { if (e.k) e.fz = e.k === 'boss' ? 4 : 5; else if (S.vs && e.id !== f.o) e.slow = 3; }
-      else if (e.k) hurtZombie(e, f.dmg * (e.fz > 0 ? 2 : 1), f.o);
+      if (f.ice) { if (e.k) e.fz = isBoss(e.k) ? 4 : 5; else if (S.vs && e.id !== f.o) e.slow = 3; }
+      else if (e.k) hurtZombie(e, f.dmg * (e.fz > 0 || e.stun > 0 ? 2 : 1), f.o);
       else if (e.inv <= 0 && !(f.o === e.id && e.perks.includes('suit'))) { hurtPlayer(e, 60, f.o); e.inv = .6; }
     }
   }
@@ -658,24 +701,34 @@ function step(dt) {
 
   if ((flowT -= dt) <= 0) { 
     flowT = .2; flow = flowTo(ups, 5); const lures = S.bombs.filter(b => b.k === 'decoy' && !b.v);
-    flowDecoy = lures.length ? flowTo(lures, 5) : null; flowBoss = S.zombies.some(z => z.k === 'boss' || z.k === 'crawler') ? flowTo(ups, 1) : null;
+    flowDecoy = lures.length ? flowTo(lures, 5) : null; flowBoss = S.zombies.some(z => isBoss(z.k) || z.k === 'crawler') ? flowTo(ups, 1) : null;
   }
   for (const z of S.zombies) {
     if ((z.age += dt) < 1.1) continue;         // still climbing out of the ground
     z.cd -= dt; z.th -= dt;
-    const boss = z.k === 'boss', low = z.k === 'crawler', chill = z.fz > 0;
+    const boss = isBoss(z.k), low = z.k === 'crawler', chill = z.fz > 0;
     if (chill && ((z.fz -= dt), !boss)) continue;                                     // frozen solid; a boss only slows down
     const T = ZOMBIES[z.k], c = cell(z.x, z.z), speed = T.speed * (chill ? .5 : 1) * dt;
     const lured = !boss && flowDecoy?.[c] < 11, way = lured ? flowDecoy : (boss || low) && flowBoss || flow, dig = boss || low ? 1 : 5;
     const near = (lured ? S.bombs.filter(b => b.k === 'decoy' && !b.v) : ups).map(p => [Math.hypot(p.x - z.x, p.z - z.z), p]).sort((a, b) => a[0] - b[0])[0];
     if (!near) continue;
-    if (boss && (z.rest = (z.rest ?? 2) - dt) <= 0) {                                 // picks up a bomb lying close by and throws it at a player
+    if (boss) z.rest = (z.rest ?? 2) - dt;
+    if (z.k === 'ram' && charge(z, near, ups, dt, chill)) continue;
+    if (z.k === 'caller') {                                                           // raises its arms, then crawlers climb out around it
+      const out = S.zombies.filter(o => o.called).length;
+      if (z.call > 0) {
+        if ((z.call -= dt) <= 0) [...DIRS.map(d => c + d), c, c].filter(n => S.grid[n] === EMPTY).slice(0, 3).forEach(n => addZombie('crawler', n, { called: true }));
+        continue;
+      }
+      if (z.rest <= 0 && out < 7 && S.zombies.length < 20) { z.call = 1.5; z.rest = 9; continue; }
+    }
+    if (z.k === 'boss' && z.rest <= 0) {                                 // picks up a bomb lying close by and throws it at a player
       const b = S.bombs.find(b => lying(b) && b.t > .35 && Math.hypot(b.x - z.x, b.z - z.z) < 3.6);
       if (b) { b.y = 2.6; fly(b, near[1].x, near[1].z, 1.1, 4); b.o = 'boss'; b.t = 1.3; if (b.k !== 'ice') b.k = undefined; z.rest = 5; z.th = .7; z.cd = .8; }
     }
     let tx = near[1].x, tz = near[1].z;
     if (lured && near[0] < 1.3) { z.h = Math.atan2(tx - z.x, tz - z.z); continue; }    // gathers round the noisy clock
-    if (z.k === 'spitter' && !lured) {                                                // takes aim, spits, and stays back while it can see you
+    if ((z.k === 'spitter' || z.k === 'caller') && !lured) {                                                // takes aim, spits, and stays back while it can see you
       if (z.w > 0) {
         z.h = Math.atan2(tx - z.x, tz - z.z);
         if ((z.w -= dt) <= 0) { const v = 9 / near[0]; S.spits.push({ i: ids++, x: z.x, z: z.z, dx: (tx - z.x) * v, dz: (tz - z.z) * v, t: 1.6 }); }
@@ -725,7 +778,7 @@ function step(dt) {
   S.zombies = S.zombies.filter(z => !z.dead);
 
   if (S.ph === 'play' && !S.left && !S.zombies.length) {
-    S.ph = 'break'; S.tm = BREAK;
+    S.ph = 'break'; S.tm = BREAK; if (S.ev) P.forEach(p => p.pts += BONUS); pickEvent();
     if (!S.vs) P.filter(p => p.st !== 'up').forEach(spawn);
     addCrates(.18);
     const grows = !S.vs && S.wave % 5 === 0 && S.r < LARGEST; if (grows) { growMap(); S.tm = BREAK + 10; }
@@ -816,7 +869,7 @@ async function join(want) {
 // ponytail: sends the whole world 15x a second (a few KB); send only changes if that gets too much
 function broadcast() {
   const s = { ...S, grid: S.grid.join(''), tm: round(S.tm),
-    zombies: S.zombies.map(z => ({ i: z.i, k: z.k, x: round(z.x), z: round(z.z), h: round(z.h), hp: z.hp, mhp: z.mhp, fz: z.fz > 0 ? 1 : 0, th: z.th > 0 ? 1 : 0 })),
+    zombies: S.zombies.map(z => ({ i: z.i, k: z.k, x: round(z.x), z: round(z.z), h: round(z.h), hp: z.hp, mhp: z.mhp, fz: z.fz > 0 ? 1 : 0, th: z.th > 0 ? 1 : 0, aim: z.aim || undefined, run: z.run || undefined, stun: z.stun > 0 || undefined, call: z.call > 0 || undefined })),
     bombs: S.bombs.map(b => ({ i: b.i, o: b.o, c: b.c, k: b.k, range: b.range, x: round(b.x), z: round(b.z), y: round(b.y), d: b.d, on: b.on, v: b.v ? 1 : 0 })),
     spits: S.spits.map(q => ({ i: q.i, x: round(q.x), z: round(q.z) })),
     flames: S.flames.map(f => ({ i: f.i, c: f.c, cells: f.cells, ice: f.ice })) };
@@ -974,10 +1027,44 @@ const THEMES = {   // fog colour and thickness, sky light, moonlight, and what t
   ruins: { fog: 0x6b3f24, thick: .03, sky: 0xffdcb0, light: 2, moon: 0xffb272, shine: 2.3, floor: [1.75, 1.2, .75], stone: [1.6, 1.15, .78] },
 };
 function dress(map) {
-  const T = THEMES[map]; scene.background.set(T.fog); scene.fog.color.set(T.fog); sky.color.set(T.sky); sky.intensity = T.light; moon.color.set(T.moon); moon.intensity = T.shine;
+  const T = THEMES[map]; sky.color.set(T.sky); moon.color.set(T.moon);
   floor.material.color.setRGB(...T.floor); MAT.stone.color.setRGB(...T.stone); plainStone.color.setRGB(...T.stone).multiplyScalar(.6);
 }
 const HALF = N * C / 2;
+/* weather: a storm gathers before a boss and blows over afterwards, and thick fog on special waves */
+const STORMS = {   // fog colour and how much thicker, then what falls: colour, opacity, speed, length, width, and whether there is lightning
+  yard:  { fog: 0x13242c, thick: 1.25, col: 0xa9cfdd, a: .4, vel: [3, -24, 2], len: .9, w: .014, bolts: true },      // thunderstorm
+  ice:   { fog: 0x8aa6b8, thick: 1.9, col: 0xffffff, a: .85, vel: [10, -4, 4], len: .07, w: .045 },                    // blizzard
+  crypt: { fog: 0x2a0a18, thick: 1.1, col: 0xe03040, a: .5, vel: [0, -20, 1], len: .7, w: .016, bolts: true },       // blood rain
+  ruins: { fog: 0x9a6434, thick: 1.9, col: 0xf0c080, a: .55, vel: [17, -1.5, 6], len: .5, w: .022 },                 // sandstorm
+};
+const DROPS = 2600, storm = new THREE.Mesh(new THREE.InstancedBufferGeometry(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { off: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3() }, col: { value: new THREE.Color() }, a: { value: 0 }, len: { value: 1 }, w: { value: 1 } },
+  vertexShader: `attribute vec3 base; uniform vec3 off, vel; uniform float len, w; varying float v;
+    void main() {                                                      // a block of drops that wraps round the camera, so it never runs out
+      vec3 B = vec3(28., 15., 28.), c = mod(base * B + off - cameraPosition, B) - B * .5 + cameraPosition, d = normalize(vel), s = normalize(cross(d, cameraPosition - c));
+      float r = distance(c, cameraPosition); v = smoothstep(14., 8., r) * smoothstep(.6, 2., r);
+      gl_Position = projectionMatrix * viewMatrix * vec4(c + d * position.y * len + s * position.x * w, 1.);
+    }`,
+  fragmentShader: 'uniform vec3 col; uniform float a; varying float v; void main() { gl_FragColor = vec4(col, a * v); }' }));
+{
+  const q = new THREE.PlaneGeometry(1, 1), g = storm.geometry; g.index = q.index; g.attributes.position = q.attributes.position;
+  g.setAttribute('base', new THREE.InstancedBufferAttribute(Float32Array.from({ length: DROPS * 3 }, () => Math.random()), 3)); storm.frustumCulled = false; storm.visible = false; scene.add(storm);
+}
+let wet = 0, mist = 0, bolt = 3, flare = 0; const FOGGY = new THREE.Color(0x74827c), PALE = new THREE.Color(0xc4d6ea);
+function weather(map, top, out, dt) {
+  const T = THEMES[map], W = STORMS[map], fight = S && !S.cl && S.ph !== 'lobby', u = storm.material.uniforms, ease = 1 - Math.exp(-.8 * dt);
+  wet += ((fight && bossOf(S.wave + (S.ph === 'break')) ? 1 : 0) - wet) * ease; mist += ((fight && S.ev === 'fog' && S.ph === 'play' ? 1 : 0) - mist) * ease;
+  if (changed('storm', map)) { u.vel.value.set(...W.vel); u.col.value.set(W.col); u.len.value = W.len; u.w.value = W.w; }
+  storm.visible = wet > .02; storm.geometry.instanceCount = SET.low ? DROPS / 3 : DROPS; u.a.value = W.a * wet;
+  for (const k of ['x', 'z', 'y']) u.off.value[k] = (u.off.value[k] + u.vel.value[k] * dt) % (k === 'y' ? 15 : 28);
+  flare = Math.max(0, flare - dt * 3.5);
+  if (W.bolts && wet > .5 && (bolt -= dt) <= 0) { bolt = rnd(11, 5); if (!calm) flare = 1; setTimeout(() => S && play('boom', { vol: .5, rate: .32, rev: 1 }), rnd(1600, 300)); }      // one soft flash, thunder a moment later
+  const lit = flare * (flare > .75 || flare < .55 ? 1 : .35);
+  scene.fog.color.set(T.fog).lerp(COL.set(W.fog), wet).lerp(FOGGY, mist).lerp(PALE, lit * .3); scene.background.copy(scene.fog.color);
+  scene.fog.density = top ? 0 : (T.thick * (1 + (W.thick - 1) * wet) + (.15 - T.thick) * mist) * (out ? .5 : 1);
+  sky.intensity = T.light * (1 - .3 * wet) + lit * 3; moon.intensity = T.shine * (1 - .6 * Math.max(wet, mist)) + lit * 2; disc.visible = Math.max(wet, mist) < .4;
+}
 const moon = new THREE.DirectionalLight(0xbfe0ff, 1.8); moon.position.set(HALF - 24, 42, HALF - 15); moon.target.position.set(HALF, 0, HALF);
 moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.normalBias = .05;
 Object.assign(moon.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 100 });
@@ -1178,7 +1265,7 @@ function drawBits(dt) {
 }
 
 /* models */
-const SIZE = { walker: 1, runner: 1, crawler: 1, spitter: 1, bomber: 1.05, tank: 1.32, boss: 1.72 };
+const SIZE = { walker: 1, runner: 1, crawler: 1, spitter: 1, bomber: 1.05, tank: 1.32, boss: 1.72, ram: 1.75, caller: 1.6 };
 function zombieModel(k) {
   const g = build(k); g.b = new THREE.Group(); g.b.add(...g.children); g.add(g.b);
   g.scale.setScalar(SIZE[k] * rnd(1.05, .95)); g.p.head.rotation.z = rnd(.25, -.25); g.off = rnd(9); return g;
@@ -1225,16 +1312,16 @@ function follow(g, o, dt) {
 }
 const turn = (g, to, dt) => { const d = Math.atan2(Math.sin(to - g.rotation.y), Math.cos(to - g.rotation.y)); g.rotation.y += d * (1 - Math.exp(-10 * dt)); };
 
-const VOICE = { walker: 'groan', runner: 'screech', crawler: 'screech', spitter: 'groan', bomber: 'groan', tank: 'roar', boss: 'boss' };
+const VOICE = { walker: 'groan', runner: 'screech', crawler: 'screech', spitter: 'groan', bomber: 'groan', tank: 'roar', boss: 'boss', ram: 'roar', caller: 'screech' };
 const syncZombies = pool(z => zombieModel(z.k), (g, z, dt) => {
   follow(g, z, dt); turn(g, z.h, dt);
   if (!!z.fz !== !!g.fz) {                                                                    // turn to ice, or thaw
     g.fz = z.fz; g.b.traverse(m => { if (!m.isMesh) return; m.userData.mat ??= m.material; m.material = z.fz ? MAT.frozen : m.userData.mat; });
     if (z.fz) for (let i = 0; i < 8; i++) burn(z.x, rnd(1.8, .3), z.z, { s: .8, grow: .6, v: 1, up: .8, life: .7, ice: true });
   }
-  const p = g.p, big = z.k === 'tank' || z.k === 'boss', k = { boss: 'tank', runner: 'runner', tank: 'tank' }[z.k] ?? 'walker', t = g.age + g.off, s = Math.sin(g.ph), close = d => Object.values(S.players).some(o => o.st === 'up' && Math.hypot(o.x - z.x, o.z - z.z) < d);
-  const still = g.v < .35 && g.age > 1.3 && (z.k !== 'spitter' || close(2)) && z.k !== 'bomber';
-  if (z.fz && z.k !== 'boss' && g.age > 1.3) return;
+  const p = g.p, chief = isBoss(z.k), big = z.k === 'tank' || chief, k = { boss: 'tank', ram: 'tank', runner: 'runner', tank: 'tank' }[z.k] ?? 'walker', t = g.age + g.off, s = Math.sin(g.ph), close = d => Object.values(S.players).some(o => o.st === 'up' && Math.hypot(o.x - z.x, o.z - z.z) < d);
+  const still = g.v < .35 && g.age > 1.3 && (z.k !== 'spitter' && z.k !== 'caller' || close(2)) && z.k !== 'bomber' && !(z.aim || z.stun > 0 || z.call > 0);
+  if (z.fz && !chief && g.age > 1.3) return;
   stride(g, g.ph, k === 'runner' ? .95 : k === 'tank' ? .5 : .55);
   g.b.position.y = -2.2 * (1 - clamp(g.age / 1.1, 0, 1)) + Math.abs(s) * (k === 'runner' ? .1 : .04) - .03;
   g.b.rotation.z = s * (k === 'tank' ? .1 : .06);
@@ -1258,6 +1345,26 @@ const syncZombies = pool(z => zombieModel(z.k), (g, z, dt) => {
     p.light.visible = t % .8 < .4; if ((g.beep = (g.beep ?? 0) - dt) <= 0) { g.beep = .8; play('beep', { x: z.x, z: z.z, vol: .3 }); }
   }
   if (z.th && z.k === 'boss') { p.armL.rotation.set(-2.7, 0, -.2); p.armR.rotation.set(-2.7, 0, .2); }            // boss throwing a bomb
+  if (z.k === 'ram') {
+    const set = z.stun > 0 ? 3 : z.run ? 2 : z.aim ? 1 : 0, new_ = set !== g.set; g.set = set;
+    if (set === 1 || set === 2) { p.torso.rotation.set(.75, 0, 0); p.head.rotation.set(-.25, 0, 0); p.armL.rotation.set(.7, 0, -.35); p.armR.rotation.set(.7, 0, .35); }       // head down, horns forward
+    if (set === 1) { p.legL.rotation.x = Math.sin(t * 13) * .5; if (Math.random() < .5) puff(z.x, .1, z.z, 1, { c0: 0x8a8474, c1: 0x34372f, s: .2, v: 4, up: 2, life: .5, g: 7 }); if (new_) play('roar', { x: z.x, z: z.z, vol: 1.5, rate: .8 }); }
+    if (set === 2) { puff(z.x, .1, z.z, 2, { c0: 0x8a8474, c1: 0x34372f, s: .26, v: 3, up: 3, life: .7, g: 6 }); if (!calm) shake = Math.max(shake, .5 / (1 + Math.hypot(z.x - L.x, z.z - L.z) / 5)); }
+    if (set === 3) {
+      if (new_) { play('stomp', { x: z.x, z: z.z, vol: 1.6, rate: .7 }); play('crate', { x: z.x, z: z.z, vol: 1 }); puff(z.x + Math.sin(z.h) * 1.3, 1.6, z.z + Math.cos(z.h) * 1.3, 30, { c0: 0xa8a290, c1: 0x34372f, s: .22, v: 6, up: 6, life: .8, g: 12 }); if (!calm) shake = Math.max(shake, 1 / (1 + Math.hypot(z.x - L.x, z.z - L.z) / 6)); }
+      p.torso.rotation.set(.45, 0, Math.sin(t * 3) * .14); p.head.rotation.set(.3, Math.sin(t * 4) * .4, Math.cos(t * 4) * .2); p.armL.rotation.set(-.3, 0, -.1); p.armR.rotation.set(-.3, 0, .1);
+      const a = t * 5; puff(z.x + Math.cos(a) * .7, 3.7, z.z + Math.sin(a) * .7, 1, { c0: 0xffe27a, c1: 0xd08a1a, s: .12, v: .2, r: .02, life: .5 });                  // seeing stars
+    }
+  }
+  if (z.k === 'caller') {
+    const on = z.call > 0; p.soul.scale.setScalar(on ? 1.02 + Math.random() * .03 : 1); p.legL.rotation.x *= .4; p.legR.rotation.x *= .4;
+    if (on) {
+      p.armL.rotation.set(-2.8 + Math.sin(t * 9) * .12, 0, -.35); p.armR.rotation.set(-2.8 - Math.sin(t * 9) * .12, 0, .35); p.torso.rotation.x = -.12; p.head.rotation.x = -.4; p.jaw.rotation.x = .6;
+      const a = rnd(6.28), d = rnd(3.2, 1); puff(z.x + Math.cos(a) * d, .1, z.z + Math.sin(a) * d, 2, { c0: 0xa8ff7a, c1: 0x1f4a1a, s: .16, v: .5, up: 5, r: .2, life: 1 });
+      if (!g.on) play('boss', { x: z.x, z: z.z, vol: 1.3, rate: 1.25, rev: .8 });
+    } else if (z.th > 0) p.armR.rotation.set(-1.7, 0, -.1);                                      // about to spit
+    g.on = on;
+  }
   p.foreL.rotation.x = -.25 - Math.sin(t * 1.3) * .15 + hit * .5; p.foreR.rotation.x = -.45 + Math.sin(t * 1.9) * .15 + hit * .6;
   if (g.age < 1 && Math.random() < .3) puff(z.x, .1, z.z, 1, { c0: 0x5a5c4e, c1: 0x34372f, s: .2, v: 2, up: 3, life: .5, g: 9 });
   if (g.o && z.hp < g.o.hp0) { puff(z.x, 1.4, z.z, 8, { c0: 0x8a2a1c, c1: 0x2c0d08, s: .2, v: 4, up: 4, life: .6, g: 14 }); play('gore', { x: z.x, z: z.z, vol: .5 }); }
@@ -1266,14 +1373,14 @@ const syncZombies = pool(z => zombieModel(z.k), (g, z, dt) => {
     g.swipe = 1; const near = close(2.2);
     play(near ? 'attack' : 'claw', { x: z.x, z: z.z, vol: near ? .8 : .55, rate: big ? .7 : 1 });
   }
-  if (stepped(g, dt) && big) { play('stomp', { x: z.x, z: z.z, vol: .8 }); if (!calm) shake = Math.max(shake, (z.k === 'boss' ? .6 : .25) / (1 + Math.hypot(z.x - L.x, z.z - L.z) / 3)); }
-  if ((g.voice = (g.voice ?? rnd(3)) - dt) <= 0) { g.voice = rnd(9, 3.5); play(VOICE[z.k], { x: z.x, z: z.z, vol: z.k === 'boss' ? 1.4 : big ? 1 : .75, group: z.k === 'boss' ? 'boss' : 'voice', max: 4 }); }
+  if (stepped(g, dt) && big) { play('stomp', { x: z.x, z: z.z, vol: .8 }); if (!calm) shake = Math.max(shake, (chief ? .6 : .25) / (1 + Math.hypot(z.x - L.x, z.z - L.z) / 3)); }
+  if ((g.voice = (g.voice ?? rnd(3)) - dt) <= 0) { g.voice = rnd(9, 3.5); play(VOICE[z.k], { x: z.x, z: z.z, vol: chief ? 1.4 : big ? 1 : .75, rate: z.k === 'caller' ? .5 : z.k === 'ram' ? .75 : 1, group: chief ? 'boss' : 'voice', max: 4 }); }
 }, g => {
   if (!S || S.ph === 'lobby') return;
   const { x, z } = g.position;
   puff(x, 1.1, z, 18, { c0: 0x8a2a1c, c1: 0x2c0d08, s: .22, v: 6, up: 8, life: 1, g: 16 });
   for (const n of ['head', 'armL', 'armR', 'legL', 'legR', 'torso']) { const m = g.p[n]; m.removeFromParent(); m.scale.setScalar(g.scale.x); fling(m, x + rnd(.2, -.2), n === 'torso' ? 1 : 1.4, z + rnd(.2, -.2), 6, n === 'torso' ? 4 : 9, .14); }
-  if (g.o?.k === 'boss') {
+  if (isBoss(g.o?.k)) {
     for (let i = 0; i < 40; i++) burn(x + rnd(1.2, -1.2), rnd(3, .3), z + rnd(1.2, -1.2), { s: 2, grow: 1, v: 3, up: 3, life: 1.1, wait: rnd(.5), smoke: i % 3 === 0 });
     puff(x, 1.6, z, 60, { c0: 0xffd070, c1: 0xc23a0a, s: .16, v: 12, up: 14, life: 1.3, g: 12 }); play('boom', { x, z, vol: 1.3, rev: .8 }); play('boss', { x, z, vol: 1.2, rate: .7 }); if (!calm) shake = 1.5;
   }
@@ -1428,11 +1535,12 @@ function hud(p, dt) {
     const had = last.had ?? []; for (const k of p.perks) if (!had.includes(k)) { say(PERKS[k].name, PERKS[k].tip); play('buy', { vol: .7 }); }
     if (p.st === 'up' && p.hp < p.max && had.includes('life') && !p.perks.includes('life')) { say('Second chance used', 'You can buy it again.'); play('down', { vol: .7 }); } last.had = p.perks;
   }
-  const boss = S.zombies.find(z => z.k === 'boss'); $('#boss').hidden = !boss; if (boss) $('#boss i').style.width = Math.max(0, boss.hp / boss.mhp * 100) + '%';
+  const boss = S.zombies.find(z => isBoss(z.k)), who = BOSSES[boss?.k]; $('#boss').hidden = !boss; if (boss) set($('#boss span'), who.name), $('#boss i').style.width = Math.max(0, boss.hp / boss.mhp * 100) + '%';
   if (changed('bossOn', !!boss)) {
-    if (boss) { say('The Gravedigger', 'It throws bombs back. Hit it right after a throw, or stick one to it.'); play('boss', { vol: 1, rev: .6 }); }
-    else if (S.wave && S.wave % 5 === 0 && S.ph !== 'over') say('Gravedigger down', '500 points for everyone');
+    if (boss) { say(who.name, who.tip); play('boss', { vol: 1, rev: .6 }); }
+    else if (S.wave && S.wave % 5 === 0 && S.ph !== 'over') say(`${BOSSES[bossOf(S.wave)].name} is down`, `${BONUS} points for everyone`);
   }
+  const ev = S.ph === 'play' ? S.ev : '', was = last.ev; if (changed('ev', ev)) { if (ev) { say(EVENTS[ev].name, EVENTS[ev].tip); play('down', { vol: .8, rev: .7 }); } else if (was && S.ph === 'break') say(`${EVENTS[was].name} cleared`, `${BONUS} bonus points for everyone`); }
   if (changed('size', S.r) && S.r > START && S.ph === 'break') say('The map has grown', S.r === LARGEST ? 'This is as big as it gets. Look for new crates and the mystery box.' : 'Look for new crates and the mystery box in the new area.');
   if (changed('sudden', S.cl && S.ph === 'play' && S.tm <= 0) && last.sudden) { say('Sudden death', 'The walls are closing in.'); play('down', { vol: .8, rev: .6 }); }
   set($('#pts'), S.cl ? `${p.win}/${WINS}` : p.pts); set($('#stats'), `Bombs ${p.bombs - mine}/${p.bombs}   Blast ${p.range}   Speed ${p.spd + 1}${S.cl && p.kick ? '   Kick' : ''}`);
@@ -1456,7 +1564,7 @@ function hud(p, dt) {
   else if (p.st === 'dead') { if ((outT -= dt) > 0) { big = 'You are out'; small = S.cl ? 'You are back in the next round' : S.vs ? 'The last player standing wins' : 'You come back when this wave is cleared'; } }
   else if ((flashT -= dt) > 0 && !waiting()) { big = flash; small = flashSub; }
   else if (waiting()) { big = !S.wave ? 'Get ready' : !S.last ? 'Nobody survived' : S.last.id === myId ? 'You win the round' : `${S.last.name} wins the round`; small = `Round ${S.wave + 1} starts in ${Math.max(1, Math.ceil(S.tm))}`; }
-  else if (S.ph === 'break') { big = S.wave ? 'Wave cleared' : S.vs ? 'Last one standing wins' : 'Get ready'; small = `Next wave in ${Math.max(0, Math.ceil(S.tm))}s. Press Enter to start now.`; }
+  else if (S.ph === 'break') { big = S.wave ? 'Wave cleared' : S.vs ? 'Last one standing wins' : 'Get ready'; const next = BOSSES[bossOf(S.wave + 1)] ?? EVENTS[S.ev]; small = `${next ? `Next: ${next.name}` : 'Next wave'} in ${Math.max(0, Math.ceil(S.tm))}s. Press Enter to start now.`; }
   set($('#msg .big'), big); set($('#msg p'), small);
   const shop = S.ph === 'break' && !S.cl && S.wave > 0 && p.st === 'up'; $('#shop').hidden = !shop; last.shopOpen = shop;
   if (shop && changed('shop', S.wave + JSON.stringify([p.pts, p.buy, p.bombs, p.range, p.spd]))) {
@@ -1479,7 +1587,7 @@ function minimap() {
   for (const b of S.bombs) dot(b.x, b.z, 3.5, SPECIAL[b.k]?.color ?? '#111');
   for (const m of portG) if (m.visible) dot(cx(m.c), cz(m.c), 4, '#' + m.col.toString(16).padStart(6, 0));
   for (const d of S.drops) dot(cx(d.c), cz(d.c), 2.5, DROP[d.k]);
-  for (const z of S.zombies) dot(z.x, z.z, z.k === 'boss' ? 7 : z.k === 'tank' ? 4.5 : 3, z.fz ? '#8fd8ff' : ({ boss: '#ff4a2a', bomber: '#ff8a2a', spitter: '#e6ff5a', crawler: '#d8d0c4' })[z.k] ?? '#b6e04a');
+  if (!(S.ev === 'fog' && S.ph === 'play')) for (const z of S.zombies) dot(z.x, z.z, isBoss(z.k) ? 7 : z.k === 'tank' ? 4.5 : 3, z.fz ? '#8fd8ff' : ({ boss: '#ff4a2a', ram: '#ff4a2a', caller: '#ff4a2a', bomber: '#ff8a2a', spitter: '#e6ff5a', crawler: '#d8d0c4' })[z.k] ?? '#b6e04a');
   for (const p of Object.values(S.players)) if (p.id !== myId && p.st !== 'dead') dot(p.x, p.z, 4, p.st === 'down' ? '#ff4a2a' : COLORS[p.col]);
   mg.save(); mg.translate((L.x - edge) * k, (L.z - edge) * k); mg.rotate(-L.yaw); mg.fillStyle = '#fff'; mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(-5, 5); mg.fill(); mg.restore();
 }
@@ -1529,7 +1637,7 @@ function frame(now) {
   screens(p); syncGrid();
   const ingame = p && S.ph !== 'lobby', top = !!ingame && above();
   if (changed('view', top)) { camera.fov = top ? 40 : 78; camera.updateProjectionMatrix(); }
-  const map = S?.map ?? 'yard', out = ingame && p.st === 'dead'; if (changed('dress', map)) dress(map); scene.fog.density = top ? 0 : THEMES[map].thick * (out ? .5 : 1);
+  const map = S?.map ?? 'yard', out = ingame && p.st === 'dead'; if (changed('dress', map)) dress(map); weather(map, top, out, dt);
   if (ingame) {
     if (p.tp !== L.tp) { L.x = p.x; L.z = p.z; L.tp = p.tp; L.vx = L.vz = 0; if (p.via) top || warp(p.x, p.z); else { L.pitch = 0; camera.position.y = 1.65; } if (S.cl && !p.via) L.yaw = p.z < HALF ? Math.PI : 0; }     // classic starts in a corner: face the arena
     let f = 0, r = 0;
@@ -1576,6 +1684,7 @@ function frame(now) {
   syncPlayers(Object.values(W.players).flatMap(o => o.id !== myId ? [o] : top ? [{ ...o, x: L.x, z: L.z, yaw: L.yaw }] : []), dt);
   danger.count = 0; const cells = new Map(); for (const b of W.bombs) if (!b.v) for (const c of blastCells(S.grid, b.c, b.range)) if (cells.get(c) !== 0xff5a1a) cells.set(c, b.k === 'ice' ? 0x3ab4ff : 0xff5a1a);
   if (W.cl && W.ph === 'play' && W.tm < 1.5) for (const c of spiral().slice(W.sd, W.sd + 4)) cells.set(c, 0xffe14a);          // where the next walls land
+  for (const z of W.zombies) if (z.aim) for (let c = cell(z.x, z.z); S.grid[c] !== WALL && S.grid[c] !== BOX; c += z.aim) cells.set(c, 0xff1a1a);      // where the Ram is about to run
   for (const [c, col] of cells) { danger.setColorAt(danger.count, COL.set(col)); put(danger, danger.count++, cx(c), .03, cz(c)); } danger.instanceMatrix.needsUpdate = true; if (danger.instanceColor) danger.instanceColor.needsUpdate = true; danger.material.opacity = .2 + Math.sin(now / 70) * .08;
   const glow = [...W.flames.map(f => [cx(f.c), 2, cz(f.c), f.ice ? 45 : 260, f.ice ? 0x6fd0ff : 0xff8a2a]), ...W.bombs.map(b => [b.x, b.y + 1.3, b.z, 22 + rnd(8), b.k === 'ice' ? 0x6fd0ff : 0xff8a2a]), ...(W.box ? [[cx(W.box.c), 1.8, cz(W.box.c), W.box.st === 'roll' ? 20 : 9, 0xffb63a]] : []), ...portG.filter(m => m.visible).map(m => [m.position.x, 1, m.position.z, 16, m.col])].slice(0, 4);
   lamps.forEach((l, i) => { const g = glow[i]; l.intensity = g ? g[3] : 0; if (g) { l.position.set(g[0], g[1], g[2]); l.color.set(g[4]); } });
@@ -1608,7 +1717,7 @@ $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#s
 applySettings();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, PERKS, LEVELS, SET, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, PERKS, LEVELS, BOSSES, EVENTS, SET, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
