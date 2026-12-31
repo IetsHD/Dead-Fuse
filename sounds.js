@@ -69,13 +69,29 @@ globalThis.makeSounds = rate => {
     return hit(d, .8);
   };
 
-  // Background music: one 16-bar horror tune, in two layers of exactly the same length.
-  // calm = drone, sour chords, a broken music box, a bell and nervous strings (always on); beat = heartbeat, creeping bass and metal (on top during the action).
+  // Background music: one 16-bar horror tune, in three layers of exactly the same length.
+  // calm = drone, sour chords, a broken music box, a bell and nervous strings (always on); beat = heartbeat, creeping bass and metal (on top during the action);
+  // dread = war drums and growling brass (on top when many zombies are close).
+  const beat = 60 / 88, n = Math.round(64 * beat * rate), hz = m => 440 * 2 ** ((m - 69) / 12);
+  const put = (d, b, vol, at) => { for (let i = 0, o = Math.round(at * beat * rate); i < b.length; i++) d[(o + i) % n] += b[i] * vol; };      // tails run on into the start, so it loops cleanly
+  const saw = (f, p = R()) => () => (p = (p + f / rate) % 1) * 2 - 1;
+  const ends = (d, a, z) => env(d, t => Math.min(1, t / a, (d.length / rate - t) / z));
+  function dread() {
+    const d = new Float32Array(n), drum = f => buf(.6, t => (Math.sin(TAU * (f * t + 2.4 * (1 - Math.exp(-t / .03)))) + .25 * R(1, -1) * Math.exp(-t / .012)) * pulse(t, .002, .13) * Math.min(1, (.6 - t) / .1)), big = drum(52), mid = drum(74), high = drum(98);
+    const anvil = ends(drive(ring(1, [[233, 1, .2], [371, .8, .16], [618, .6, .1], [1043, .4, .07]]), 1.6), .001, .3);
+    const brass = (m, L) => { const b = buf(L); for (const o of [0, .13, 1, 12.07]) add(b, buf(L, saw(hz(m + o))), o === 1 ? .5 : 1); return ends(drive(filt(b, 'lp', t => 170 + 620 * Math.sin(Math.PI * Math.min(1, t / L * 1.4)) ** 2, 1.3), 1.5), .06, .35); };      // a half step rubbing against itself
+    [33, 29, 33, 27, 33, 34, 27, 28].forEach((root, c) => {
+      const at = c * 8; put(d, brass(root, 3.2 * beat), .4, at); put(d, brass(root + 1, 1.4 * beat), .34, at + 4); put(d, brass(root - (c % 2 ? 0 : 2), 2 * beat), .4, at + 5.5);
+      for (const bar of [0, 4]) {
+        for (const [b, k, v] of [[0, big, 1], [.75, mid, .5], [1.5, big, .8], [2, mid, .55], [2.75, high, .5], [3, big, .9], [3.5, mid, .5], [3.75, high, .45]]) put(d, k, v, at + bar + b);
+        put(d, anvil, .22, at + bar + 2);
+      }
+      if (c % 2) for (let i = 0; i < 8; i++) put(d, [mid, high][i % 2], .25 + i * .08, at + 6 + i / 4);      // a roll into the next line
+    });
+    let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) d[i] *= .6 / m; return d;
+  }
   function music() {
-    const beat = 60 / 88, n = Math.round(64 * beat * rate), calm = new Float32Array(n), drums = new Float32Array(n), made = {}, hz = m => 440 * 2 ** ((m - 69) / 12);
-    const put = (d, b, vol, at) => { for (let i = 0, o = Math.round(at * beat * rate); i < b.length; i++) d[(o + i) % n] += b[i] * vol; };      // tails run on into the start, so it loops cleanly
-    const saw = (f, p = R()) => () => (p = (p + f / rate) % 1) * 2 - 1;
-    const ends = (d, a, z) => env(d, t => Math.min(1, t / a, (d.length / rate - t) / z));
+    const calm = new Float32Array(n), drums = new Float32Array(n), made = {};
     const box = m => { const f = hz(m) * R(1.006, .99); return buf(2.2, t => { const w = TAU * f * (t + .012 * Math.sin(TAU * 3.1 * t) / 19); return (Math.sin(w) + .3 * Math.sin(2.02 * w) * Math.exp(-t / .3) + .2 * Math.sin(5.4 * w) * Math.exp(-t / .06)) * pulse(t, .004, .55) * Math.min(1, (2.2 - t) / .3); }); };   // every note a little out of tune
     const bass = m => made['s' + m] ??= ends(filt(buf(.4, saw(hz(m), 0)), 'lp', t => 180 + 900 * Math.exp(-t / .07), 1.6), .005, .25);
     const pluck = m => made['p' + m] ??= env(filt(buf(.3, saw(hz(m), 0)), 'bp', 1400, 1.2), t => pulse(t, .002, .05) * Math.min(1, (.3 - t) / .05));
@@ -223,5 +239,26 @@ globalThis.makeSounds = rate => {
       for (let i = 0; i < 46; i++) { const q = R(170, 70); add(d, env(filt(hiss(.05), 'hp', 1800, .7), t => Math.exp(-t * q)), R(.9, .25), R(L - .1, .02)); }
       return hit(d, .7, .001);
     })()],
+    dread: [dread()],
+    thud: times(2, () => { const L = 1.3, d = buf(L); let p = 0; add(d, buf(L, t => { p += (27 + 85 * Math.exp(-t / .045)) / rate; return Math.sin(TAU * p) * pulse(t, .003, .3); }), 1.6); add(d, env(filt(hiss(L), 'lp', 130), t => pulse(t, .01, .35)), 1.6); return hit(drive(d, 1.5), .95, .3); }),      // felt in your chest, right next to it
+    rumble: times(3, () => { const L = 3.6, w = R(9, 6), d = env(filt(hiss(L), 'lp', t => 60 + 130 * Math.exp(-t / .8), .8), t => pulse(t, .07, .95) * (.75 + .25 * Math.sin(TAU * w * t))); add(d, buf(L, t => Math.sin(TAU * (34 * t - 1.6 * t * t)) * pulse(t, .05, .7)), .2); return done(drive(d, 2), .9, .04, .6); }),      // a blast somewhere else
+    ears: [done(buf(2.1, t => (Math.sin(TAU * 3420 * t) + .5 * Math.sin(TAU * 3441 * t)) * pulse(t, .06, .6)), .5, .05, .5)],                       // soft ringing
+    kill: [(() => { const d = buf(1.1); add(d, crack(1100, .012), .9); add(d, bell(392, 1, .32), .55); add(d, buf(.3, t => Math.sin(TAU * (105 * t - 90 * t * t)) * pulse(t, .002, .06)), 1); return hit(drive(d, 1.2), .8, .25); })()],
+    creak: times(3, () => {                                                                  // old wood: it sticks, slips and sticks again
+      const L = R(1.7, 1.1), top = R(75, 45), d = buf(L); let p = 0, k = 0; const slips = buf(L, t => { p += (14 + top * Math.sin(Math.PI * t / L) ** 2) / rate; if (p >= 1) { p -= R(1.25, .85); k = R(1, .4); return k * 6; } return 0; });
+      for (const [f, q, v] of [[R(430, 340), 9, 1], [R(980, 820), 11, .8], [R(1900, 1500), 8, .45], [R(3100, 2600), 6, .2]]) add(d, filt(slips, 'bp', f, q), v);
+      return done(env(d, t => Math.sin(Math.PI * t / L) ** .7), .8, .02, .15);
+    }),
+    whisper: times(4, () => {                                                                // breathed syllables without a voice, so never quite words
+      const L = 2.8, d = buf(L); let at = .1;
+      while (at < L - .5) {
+        const l = R(.27, .12), a = R(850, 350), b = R(2600, 1200), h = hiss(l), y = add(filt(h, 'bp', t => a + (b - a) * .15 * t / l, 4), filt(h, 'bp', t => b * (1.15 - .3 * t / l), 5), .9); add(y, filt(h, 'hp', 5200), .05);
+        add(d, env(y, t => Math.sin(Math.PI * t / l) ** 1.3), R(1, .5), at); if (R() < .45) add(d, env(filt(hiss(.13), 'bp', 6200, 1.3), t => Math.sin(Math.PI * t / .13) ** 2), .35, at + l * .8); at += l + (R() < .25 ? R(.4, .2) : R(.07, .01));
+      }
+      return done(d, .7, .03, .2);
+    }),
+    wail: times(3, () => {                                                                   // someone, a long way off
+      const s = R(3.2, 2.4), p = R(470, 380); return done(voice({ sec: s, pitch: [[0, p * .8], [s * .2, p * 1.45], [s * .5, p * 1.35], [s, p * .55]], rough: .35, growl: 31, breath: .6, grit: 2, shape: [[0, 0], [s * .18, 1], [s * .55, .8], [s, 0]], mouth: [[[[0, 600], [s * .3, 950], [s, 500]], 4, 1], [[[0, 1500], [s * .3, 1800], [s, 1100]], 5, .6]] }), .85, .05, .4);
+    }),
   };
 };

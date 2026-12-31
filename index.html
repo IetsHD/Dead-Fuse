@@ -15,6 +15,11 @@ body{background:var(--night);color:var(--ink);font:500 18px/1.35 "Barlow Condens
 canvas#view{position:fixed;inset:0;width:100%;height:100%}
 h1,h2,.big{font-family:"Black Ops One",Impact,sans-serif;font-weight:400;line-height:.95}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 35%,#a3150acc 100%)}
+#dying{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,#2c0004f0 105%)}
+#splash{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#splash canvas{position:absolute;animation:drip 5s ease-in forwards}
+@keyframes drip{0%{scale:.5;opacity:0}3%{scale:1;opacity:.9}45%{translate:0 1vh;opacity:.85}100%{translate:0 7vh;opacity:0}}
+#combo{position:absolute;left:0;right:0;top:35%;text-align:center;font-size:40px;color:var(--fire);opacity:0}
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000}
 #dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--ink);opacity:.7}
 #wave{position:absolute;left:28px;bottom:24px;color:var(--blood)}
@@ -109,7 +114,7 @@ label{color:var(--dim);display:grid;gap:4px}
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="hurt"></div>
+<div id="splash"></div><div id="dying"></div><div id="hurt"></div>
 <div id="flash"></div>
 
 <div id="hud" hidden>
@@ -117,6 +122,7 @@ label{color:var(--dim);display:grid;gap:4px}
   <div id="team"></div>
   <canvas id="map" width="190" height="190"></canvas>
   <div id="msg"><div class="big"></div><p></p></div>
+  <div id="combo" class="big"></div>
   <div id="shop" hidden></div>
   <div id="hint"></div>
   <div id="boss" hidden><span></span><div><i></i></div></div>
@@ -1028,7 +1034,7 @@ function broadcast() {
       door: z.door, lp: z.lp ? { ...z.lp, t: round(z.lp.t) } : undefined, yell: z.yell > 0 || undefined, rage: z.rage > 0 || undefined, fed: z.fed, full: z.full > 0 || undefined, parts: z.parts, sew: z.sew > 0 || undefined, pick: z.pick > 0 || undefined, m: z.m, up: z.up })),
     bombs: S.bombs.map(b => ({ i: b.i, o: b.o, c: b.c, k: b.k, range: b.range, x: round(b.x), z: round(b.z), y: round(b.y), d: b.d, on: b.on, v: b.v ? 1 : 0 })),
     spits: S.spits.map(q => ({ i: q.i, x: round(q.x), z: round(q.z) })),
-    flames: S.flames.map(f => ({ i: f.i, c: f.c, cells: f.cells, ice: f.ice, fire: f.fire })) };
+    flames: S.flames.map(f => ({ i: f.i, c: f.c, cells: f.cells, ice: f.ice, fire: f.fire, o: f.o, n: f.n })) };
   for (const id in conns) if (conns[id].c.open) conns[id].c.send({ t: 's', s, you: id });
 }
 const act = m => mode === 'client' ? conn?.open && conn.send(m) : handle(me(), m);
@@ -1122,7 +1128,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 /* ============================ SOUND ============================ */
 // The sounds themselves are made in sounds.js. This part places them in the world.
-let ac, muted = false, master, verb, bank = null, raw = null, music = []; const live = new Set();
+let ac, muted = false, master, deaf, verb, bank = null, raw = null, music = []; const live = new Set();
 { // made in the background so the menu never stutters
   const w = new Worker(URL.createObjectURL(new Blob([`postMessage((${makeSounds})(44100))`])));
   w.onmessage = e => { raw = e.data; w.terminate(); loadBank(); };
@@ -1130,7 +1136,7 @@ let ac, muted = false, master, verb, bank = null, raw = null, music = []; const 
 function loadBank() {                                    // needs both the finished sounds and a first click
   if (bank || !raw || !ac) return;
   bank = {}; for (const k in raw) bank[k] = raw[k].map(d => { const b = ac.createBuffer(1, d.length, 44100); b.copyToChannel(d, 0); return b; });
-  raw = null; music = ['calm', 'beat'].map(k => play(k, { vol: 0, loop: true, rev: 0 }));      // started together, so they stay in step
+  raw = null; music = ['calm', 'beat', 'dread'].map(k => play(k, { vol: 0, loop: true, rev: 0 }));      // started together, so they stay in step
 }
 function audio() {
   if (!ac) {
@@ -1138,9 +1144,10 @@ function audio() {
     const squash = ac.createDynamicsCompressor(); squash.threshold.value = -14; squash.ratio.value = 6; squash.attack.value = .002; squash.release.value = .2;
     master = ac.createGain(); master.gain.value = .85; const down = ac.createGain(), limit = ac.createWaveShaper(); down.gain.value = .25;        // soft ceiling so stacked blasts never crackle
     limit.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4) * .95); master.connect(squash).connect(down).connect(limit).connect(ac.destination); master.out = limit;
+    deaf = ac.createBiquadFilter(); deaf.frequency.value = 20000; deaf.connect(master);          // everything goes through this, so a close blast can muffle the world
     const ir = ac.createBuffer(2, ac.sampleRate * 1.8, ac.sampleRate);                       // echo of an open concrete yard
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; y += (Math.random() * 2 - 1 - y) * (.5 * Math.exp(-t * 2) + .05); d[i] = t < .012 ? 0 : y * Math.exp(-t * 3.6); } }
-    verb = ac.createConvolver(); verb.buffer = ir; const wet = ac.createGain(); wet.gain.value = .9; verb.connect(wet).connect(master);
+    verb = ac.createConvolver(); verb.buffer = ir; const wet = ac.createGain(); wet.gain.value = .9; verb.connect(wet).connect(deaf);
     loadBank();
   }
   ac.resume(); return ac;
@@ -1154,26 +1161,51 @@ function hear(v) {
   v.f.frequency.setTargetAtTime(Math.max(350, 18000 * Math.exp(-d / 14) * .55 ** blocked), t, .03);
   v.p.pan.setTargetAtTime(d > .3 ? (above() ? dx : dx * Math.cos(L.yaw) - dz * Math.sin(L.yaw)) / d * .8 : 0, t, .03);
 }
-function play(name, { x, z, vol = 1, rate = 1, loop = false, rev = .22, group, max } = {}) {
-  if (!ac || !bank?.[name] || document.hidden && !loop) return null;
+function play(name, { x, z, vol = 1, rate = 1, loop = false, rev = .22, group, max, exact, clear } = {}) {      // exact: keep the pitch. clear: never muffled
+  if (!ac || !bank?.[name] || (document.hidden || ac.state !== 'running') && !loop) return null;      // while the browser holds the sound back they would never end
   if (group && [...live].filter(v => v.group === group).length >= max) return null;
   const list = bank[name], src = ac.createBufferSource(), v = { src, vol, x, z, group, g: ac.createGain(), f: ac.createBiquadFilter(), p: ac.createStereoPanner() };
-  src.buffer = list[Math.floor(rnd(list.length))]; src.loop = loop; src.playbackRate.value = rate * (loop ? 1 : rnd(1.07, .94));
+  src.buffer = list[Math.floor(rnd(list.length))]; src.loop = loop; src.playbackRate.value = rate * (loop || exact ? 1 : rnd(1.07, .94));
   v.g.gain.value = x === undefined ? vol : 0; v.f.frequency.value = 18000;
-  src.connect(v.f).connect(v.g).connect(v.p).connect(master);
+  src.connect(v.f).connect(v.g).connect(v.p).connect(clear ? master : deaf);
   if (rev) { const s = ac.createGain(); s.gain.value = rev; v.p.connect(s).connect(verb); }
   if (x !== undefined) { hear(v); v.g.gain.cancelScheduledValues(0); const d = Math.hypot(x - L.x, z - L.z); v.g.gain.setValueAtTime(vol / (1 + d * d / 70), ac.currentTime); }
   v.stop = () => { v.g.gain.cancelScheduledValues(0); v.g.gain.setTargetAtTime(0, ac.currentTime, .02); src.stop(ac.currentTime + .15); live.delete(v); };
   src.onended = () => live.delete(v); live.add(v); src.start(); return v;
+}
+let deafT = -1e9;
+function deafen() {                                      // a blast right next to you: ringing ears, and the rest sounds muffled for a moment
+  const now = performance.now(); if (!ac || now - deafT < 5000) return; deafT = now;
+  play('ears', { vol: .14, rev: 0, exact: true, clear: true }); const f = deaf.frequency, t = ac.currentTime;
+  f.cancelScheduledValues(t); f.setValueAtTime(600, t); f.setValueAtTime(600, t + .35); f.exponentialRampToValueAtTime(20000, t + 2.2);
+}
+let eerie = 20;
+function haunt() {                                       // something creepy somewhere, now and then
+  const crates = []; S.grid.forEach((g, c) => { const d = g === CRATE ? Math.hypot(cx(c) - L.x, cz(c) - L.z) : 0; if (d > 4 && d < 15) crates.push(c); });
+  const k = Math.random();
+  if (k < .35) { const v = play('wail', { vol: .17, rate: .9, rev: 1.6 }); if (v) { v.f.frequency.value = 1500; v.p.pan.value = rnd(.8, -.8); } }             // far off, from no clear direction
+  else if (k < .7 && crates.length) { const c = crates[Math.floor(rnd(crates.length))]; play('creak', { x: cx(c), z: cz(c), vol: 1.2, rev: .5 }); }
+  else { const a = L.yaw + rnd(1.1, -1.1); play('whisper', { x: L.x + Math.sin(a) * 1.8, z: L.z + Math.cos(a) * 1.8, vol: .42, rev: .3 }); }                  // right behind you
+}
+// How loud each music layer should be, from what is going on around the player.
+let heat = 0;
+function mood(dt) {
+  if (!S || S.ph !== 'play') { heat = 0; return [.3, 0, 0]; }
+  if (S.cl) return [.24, .36, 0];
+  const near = clamp(S.zombies.reduce((n, z) => n + (isBoss(z.k) ? 3 : 1) * clamp(1.2 - Math.hypot(z.x - L.x, z.z - L.z) / 15, 0, 1), 0) / 5, 0, 1); heat += (near - heat) * (1 - Math.exp(-dt * (near > heat ? 1.6 : .4)));
+  if (S.left + S.zombies.length === 1 && !isBoss(S.zombies[0]?.k)) return [.03, 0, 0];      // only one left: almost silent, so you can hear it
+  return [.24, .2 + .18 * heat, .42 * heat];
 }
 let beat = 0, myStep = 0;
 function updateSound(p, dt) {
   if (!ac) return;
   master.gain.setTargetAtTime(muted ? 0 : .85 * (SET.vol / 100) ** 1.5 * 1.4, ac.currentTime, .05);
   for (const v of live) if (v.x !== undefined) hear(v);
-  const fight = p && S.ph === 'play', loud = (SET.mus / 50) ** 1.5;             // drums and bass join in during the action; sudden death speeds it all up
-  music.forEach((v, i) => { v?.g.gain.setTargetAtTime(loud * (i ? fight ? .36 : 0 : fight ? .24 : .3), ac.currentTime, fight ? .15 : .8); v?.src.playbackRate.setTargetAtTime(fight && S.cl && S.tm <= 0 ? 1.15 : 1, ac.currentTime, .3); });
+  const fight = p && S.ph === 'play', loud = (SET.mus / 50) ** 1.5;             // sudden death speeds it all up
+  const level = mood(dt), slow = level[0] < .1 || !fight ? .8 : .15;
+  music.forEach((v, i) => { v?.g.gain.setTargetAtTime(loud * level[i], ac.currentTime, slow); v?.src.playbackRate.setTargetAtTime(fight && S.cl && S.tm <= 0 ? 1.15 : 1, ac.currentTime, .3); });
   if (!p || S.ph === 'lobby' || S.ph === 'over') return;
+  if (!S.cl && S.wave && !paused && (eerie -= dt) <= 0) { eerie = rnd(38, 15); haunt(); }
   const n = Math.floor(L.bob / Math.PI); if (n !== myStep) { myStep = n; play('step', { vol: .32, rev: .08 }); }
   if (p.st !== 'dead' && p.hp < 45 && (beat -= dt) <= 0) { beat = .55 + p.hp / 90; play('heart', { vol: .9, rev: 0 }); }
 }
@@ -1188,6 +1220,25 @@ scene.background = new THREE.Color(FOG); scene.fog = new THREE.FogExp2(FOG, .04)
 const camera = new THREE.PerspectiveCamera(78, 1, .05, 250); camera.rotation.order = 'YXZ'; scene.add(camera);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
+
+/* glow: what is bright in the finished picture is blurred and added on top of it */
+const glowPass = (() => {
+  const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), room = new THREE.Scene(), size = new THREE.Vector2(); quad.frustumCulled = false; room.add(quad);
+  const target = () => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), near = [target(), target()], wide = [target(), target()]; let shot, w = 0, h = 0;
+  const pass = (code, blending = THREE.NoBlending) => new THREE.ShaderMaterial({ uniforms: { a: { value: null }, b: { value: null }, d: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, toneMapped: false, blending,
+    vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `uniform sampler2D a, b; uniform vec2 d; varying vec2 v; vec3 at(vec2 o) { return texture2D(a, v + o * d).rgb; } void main() { ${code} }` });
+  const pick = pass(`vec3 c = vec3(0.); for (float x = -1.; x < 2.; x += 2.) for (float y = -1.; y < 2.; y += 2.) { vec3 s = at(vec2(x, y)); float hi = max(s.r, max(s.g, s.b)), lo = min(s.r, min(s.g, s.b)); c += s * smoothstep(.62, 1., hi) * (.25 + .75 * smoothstep(.1, .6, hi - lo)); } gl_FragColor = vec4(c / 4., 1.);`);      // colourful light counts more than pale stone
+  const blur = pass('gl_FragColor = vec4(at(vec2(0.)) * .227 + (at(vec2(1.385)) + at(vec2(-1.385))) * .316 + (at(vec2(3.231)) + at(vec2(-3.231))) * .0703, 1.);');
+  const copy = pass('gl_FragColor = vec4(at(vec2(0.)), 1.);'), add = pass('gl_FragColor = vec4(at(vec2(0.)) * .2 + texture2D(b, v).rgb * .42, 1.);', THREE.AdditiveBlending);
+  const draw = (m, from, to, dx = 0, dy = 0) => { m.uniforms.a.value = from.texture ?? from; m.uniforms.d.value.set(dx, dy); quad.material = m; renderer.setRenderTarget(to); renderer.render(room, cam); };
+  const soften = ([p, q], n) => { draw(blur, p, q, n / p.width, 0); draw(blur, q, p, 0, n / p.height); };
+  return () => {
+    renderer.getDrawingBufferSize(size); if (size.x < 32 || size.y < 32) return;
+    if (size.x !== w || size.y !== h) { w = size.x; h = size.y; shot?.dispose(); shot = new THREE.FramebufferTexture(w, h); shot.minFilter = shot.magFilter = THREE.LinearFilter; for (const [l, n] of [[near, 4], [wide, 16]]) l.forEach(t => t.setSize(Math.ceil(w / n), Math.ceil(h / n))); }
+    renderer.copyFramebufferToTexture(shot); draw(pick, shot, near[0], 1 / w, 1 / h); soften(near, 1); draw(copy, near[0], wide[0]); soften(wide, 1);
+    add.uniforms.b.value = wide[0].texture; renderer.autoClear = false; draw(add, near[0], null); renderer.autoClear = true;
+  };
+})();
 
 const sky = new THREE.HemisphereLight(0xb4d2cc, 0x4a4034, 2.1); scene.add(sky);
 const THEMES = {   // fog colour and thickness, sky light, moonlight, and what the ground and stone are multiplied with
@@ -1417,8 +1468,22 @@ function drawFire(dt) {
   fgeo.instanceCount = n; for (const a of [iPos, iCol, iAge]) a.needsUpdate = true;
 }
 
+/* shockwave: a bright ring that runs along the floor and stops at the walls */
+const waves = [], ringMesh = (() => {
+  const q = new THREE.RingGeometry(.62, 1, 56, 2).rotateX(-Math.PI / 2), at = q.attributes.position, c = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) c.fill(Math.max(0, 1 - Math.abs(Math.hypot(at.getX(i), at.getZ(i)) - .81) / .19), i * 3, i * 3 + 3);      // soft on both sides
+  q.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const m = instanced(q, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }), 40); m.setColorAt(0, COL.set(0)); return m;
+})();
+const shock = (x, z, size, col) => { if (waves.length < 40) waves.push({ x, z, size, col, t: 0 }); };
+function drawWaves(dt) {
+  for (let i = waves.length - 1; i >= 0; i--) if ((waves[i].t += dt) > .65) waves.splice(i, 1);
+  waves.forEach((w, i) => { const k = w.t / .65; put(ringMesh, i, w.x, .09, w.z, w.size * (.15 + .85 * (1 - (1 - k) ** 2.5))); ringMesh.setColorAt(i, COL.set(w.col).multiplyScalar(2 * (1 - k))); });
+  ringMesh.count = waves.length; ringMesh.instanceMatrix.needsUpdate = ringMesh.instanceColor.needsUpdate = true;
+}
+
 /* blood: pools, splashes and drops that stay on the ground and the walls until the wave is over */
-const BLOOD = { spitter: 0x536b10 }, STAINS = 320, stains = [[], [], [], []], stainNext = [0, 0, 0, 0]; let dry = 9;
+const BLOOD = { spitter: 0x536b10 }, STAINS = 320, stains = [[], [], [], [], []], stainNext = [0, 0, 0, 0, 0]; let dry = 9;
 const ray = (g, a, from, to, q) => { for (let d = from; d < to; d += 3) g(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, q * (.5 + .5 * (d - from) / (to - from))); };
 const specks = (g, n, from, to) => { for (let i = 0; i < n; i++) { const a = rnd(6.28), d = rnd(to, from), L = rnd(14); ray(g, a, d, d + L + 3, rnd(8, 3)); } };      // flung outward, so they are stretched that way
 const splat = [
@@ -1426,14 +1491,15 @@ const splat = [
   g => { for (let i = 0; i < 9; i++) g(128 + rnd(26, -26), 128 + rnd(26, -26), rnd(34, 14)); for (let i = 0; i < 9; i++) ray(g, rnd(6.28), 20, rnd(74, 40), rnd(9, 5)); specks(g, 46, 40, 108); },      // splash
   g => { for (let i = 0; i < 5; i++) g(128 + rnd(30, -30), 128 + rnd(30, -30), rnd(66, 40)); specks(g, 7, 70, 100); },                                                                        // drop
   g => { for (let i = 0; i < 9; i++) g(128 + rnd(44, -44), 70 + rnd(24, -24), rnd(32, 14)); specks(g, 12, 40, 100); for (let i = 0; i < 8; i++) { const x = 128 + rnd(58, -58), L = rnd(236, 120), q = rnd(9, 5); for (let y = 70; y < L; y += 3) g(x + Math.sin(y / 19 + i) * 2, y, q * (1 - .4 * y / L)); g(x, L, q * 1.3); } },      // running down a wall
-].map(draw => {                                          // soft blobs plus noise, cut off at one level, give ragged edges
+  g => { for (let i = 0; i < 12; i++) { const a = rnd(6.28), d = rnd(34); g(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, rnd(44, 26)); } for (let i = 0; i < 30; i++) ray(g, rnd(6.28), 30, rnd(112, 58), rnd(9, 4)); specks(g, 20, 70, 108); },      // burnt by a blast
+].map((draw, v) => {                                          // soft blobs plus noise, cut off at one level, give ragged edges
   const sheet = () => { const c = document.createElement('canvas'); c.width = c.height = 256; return [c, c.getContext('2d', { willReadFrequently: true })]; };
   const [c, t] = sheet(), [nc, nt] = sheet(); draw((x, y, q) => { const g = t.createRadialGradient(x, y, 0, x, y, q * 1.35); g.addColorStop(0, '#fff'); g.addColorStop(1, '#fff0'); t.fillStyle = g; t.fillRect(x - q * 1.4, y - q * 1.4, q * 2.8, q * 2.8); });
   for (const n of [64, 24, 9]) { const [a, b] = sheet(), d = b.createImageData(n, n); for (let i = 0; i < n * n; i++) { d.data.fill(rnd(255), i * 4, i * 4 + 3); d.data[i * 4 + 3] = 255; } b.putImageData(d, 0, 0); nt.globalAlpha = .5; nt.drawImage(a, 0, 0, n, n, 0, 0, 256, 256); }
   const d = t.getImageData(0, 0, 256, 256), noise = nt.getImageData(0, 0, 256, 256).data, level = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
-  for (let i = 0; i < d.data.length; i += 4) { const n = noise[i] / 255 - .5, v = d.data[i + 3] / 255 + n * .45, a = level(.4, .5, v); d.data.fill(255 * (.5 + .5 * level(.45, 1, v) + n * .5), i, i + 3); d.data[i + 3] = 255 * a * (.8 + .2 * level(.5, .8, v)); }
+  for (let i = 0; i < d.data.length; i += 4) { const n = noise[i] / 255 - .5, q = d.data[i + 3] / 255 + n * .45, a = level(.4, .5, q); d.data.fill(255 * (.5 + .5 * level(.45, 1, q) + n * .5), i, i + 3); d.data[i + 3] = 255 * (v === 4 ? level(.12, 1.05, q) * .86 : a * (.8 + .2 * level(.5, .8, q))); }
   t.putImageData(d, 0, 0);
-  const m = instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, shininess: 70, specular: 0x553a38 }), STAINS);
+  const m = instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, shininess: 70, specular: v === 4 ? 0 : 0x553a38 }), STAINS); if (v === 4) m.renderOrder = -1;      // soot is dull and lies under the blood
   m.receiveShadow = true; m.setColorAt(0, COL.set(0)); return m;
 });
 const Q2 = new THREE.Quaternion();
@@ -1444,6 +1510,7 @@ function stain(v, x, y, z, s, col, wall) {
   stains[v][i] = { x, y, z, s, t: 0, q: q.multiply(Q2.setFromEuler(E.set(0, v === 3 ? 0 : rnd(6.28), 0))) };
   splat[v].setColorAt(i, COL.set(col).multiplyScalar(rnd(1.1, .6))); splat[v].instanceColor.needsUpdate = true;
 }
+const scorch = f => { for (const c of f.cells) stain(4, cx(c) + rnd(.3, -.3), .014, cz(c) + rnd(.3, -.3), c === f.c ? 3.9 : rnd(2.8, 2), 0x0c0a08); };
 function bleed(x, z, k, big = 1) {                       // big: 1 for a whole zombie, less for a wound
   const col = BLOOD[k] ?? 0x6a0705, size = big * (SIZE[k] ?? 1), c = cell(x, z);
   if (big === 1) stain(0, x, .015, z, 2.3 * size, col);
@@ -1478,6 +1545,7 @@ function fling(m, x, y, z, v, up, floorY = .08, gore = 0) {
 function drawBits(dt) {
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i], p = b.m.position; b.t += dt;
+    if (b.t < b.hot && Math.random() < 24 * dt) burn(p.x, p.y + .12, p.z, { s: .42, grow: .5, v: .25, up: 1.2, life: .5, smoke: Math.random() < .2 });
     if (b.gore && b.t > 2.5) { if (b.t < 9) b.m.traverse(o => o.castShadow = false); b.t = 9; continue; }      // stays where it fell
     if (b.gore && b.t < .7 && Math.random() < .3) puff(p.x, p.y, p.z, 1, { c0: b.gore, c1: 0x3a0503, s: .12, v: .5, life: .9, g: 12, r: .05, blood: b.gore });
     if (b.t > 4) { scene.remove(b.m); bits.splice(i, 1); continue; }
@@ -1703,17 +1771,50 @@ const syncZombies = pool(z => { const g = zombieModel(z.k); if (z.m) g.b.scale.x
   if ((g.voice = (g.voice ?? rnd(3)) - dt) <= 0) { g.voice = rnd(9, 3.5); play(VOICE[z.k], { x: z.x, z: z.z, vol: chief ? 1.4 : big ? 1 : .75, rate: PITCH[z.k] ?? 1, group: chief ? 'boss' : 'voice', max: 4 }); }
 }, g => {
   if (!S || S.ph === 'lobby') return;
-  const { x, z } = g.position;
-  const k = g.o?.k, col = BLOOD[k] ?? 0x6a0705; bleed(x, z, k);
-  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(flesh, meat(col)); m.scale.set(rnd(1.5, .5), rnd(1, .4), rnd(1.5, .5)).multiplyScalar(g.scale.x); fling(m, x, rnd(1.6, .7), z, 7, 8, .04, col); }
-  for (const n of k === 'splitter' && !g.fz ? [] : ['head', 'armL', 'armR', 'legL', 'legR', 'torso']) { const m = g.p[n]; if (!m.isMesh) continue; m.removeFromParent(); m.scale.setScalar(g.scale.x); fling(m, x + rnd(.2, -.2), n === 'torso' ? 1 : 1.4, z + rnd(.2, -.2), 6, n === 'torso' ? 4 : 9, .14, col); }
+  const { x, z } = g.position, c = cell(x, z), k = g.o?.k, f = S.flames.find(f => !f.ice && f.cells.includes(c)), zap = !f && S.traps.some(q => q.st === 'on' && q.cells.includes(c)); g.hot = !!f;
+  if (!g.fz && !g.lp && g.age > 1.2 && !isBoss(k) && !['splitter', 'half', 'bomber', 'eater'].includes(k) && husks.length < (SET.low ? 4 : 14) && (zap || f && (f.fire || f.c !== c && Math.random() < .5))) {      // these stay on their feet for a moment
+    husks.push({ g, t: 0, zap, life: rnd(1.35, 1), s: rnd(9) }); scene.add(g); play('die', { x, z, vol: .8, rate: k === 'tank' ? .7 : k === 'runner' ? 1.35 : 1 }); return;
+  }
+  burst(g);
+});
+/* dead already, but still on its feet: burning after a blast, or twitching in the fence. Then it falls over and comes apart. */
+const husks = [], CHAR = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: 0x5a463a, emissive: 0x1c0700 }), LIT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x6fa8c8 });
+function drawHusks(dt) {
+  for (let i = husks.length - 1; i >= 0; i--) {
+    const h = husks[i], g = h.g, p = g.p, { x, z } = g.position; h.t += dt;
+    if (!S || S.ph === 'lobby' || h.t > h.life) { husks.splice(i, 1); scene.remove(g); if (S && S.ph !== 'lobby') { g.position.x += Math.sin(g.rotation.y) * .9; g.position.z += Math.cos(g.rotation.y) * .9; g.down = 1; burst(g); } continue; }
+    const k = h.t / h.life, fall = clamp((k - .55) / .45, 0, 1) ** 2, t = h.t * 17 + h.s, skin = h.zap && !calm && k < .6 && Math.random() < .4 ? LIT : CHAR, big = g.scale.x;
+    g.b.traverse(o => { if (o.isMesh && (o.material === MAT.skin || o.material === CHAR || o.material === LIT)) o.material = skin; });
+    g.b.rotation.set(fall * 1.45, 0, h.zap ? rnd(.05, -.05) : Math.sin(t * .4) * .1);
+    if (h.zap) { if (k < .7) for (const n of ['armL', 'armR', 'head', 'foreL', 'foreR']) p[n]?.rotation.set(rnd(.35, -.35) - (n[0] === 'a' ? 1.1 : 0), rnd(.2, -.2), rnd(.3, -.3)); }
+    else { p.armL.rotation.set(-2.2 + Math.sin(t) * .7, 0, -.4); p.armR.rotation.set(-2.2 + Math.cos(t * 1.1) * .7, 0, .4); p.head?.rotation.set(-.4 + Math.sin(t * .7) * .3, Math.sin(t * .5) * .5, 0); }
+    const spot = () => { const y = rnd(1.75, .2) * big, a = fall * 1.45, w = .3 * big; return [x + Math.sin(g.rotation.y) * Math.sin(a) * y + rnd(w, -w), Math.max(.15, Math.cos(a) * y), z + Math.cos(g.rotation.y) * Math.sin(a) * y + rnd(w, -w)]; };
+    if (!h.zap) for (let n = (SET.low ? 9 : 18) * dt + rnd(); n > 1; n--) burn(...spot(), { s: .46 * big, grow: .7, v: .25, up: 2.4, life: .4 });
+    if (Math.random() < (h.zap ? 13 : 5) * dt) burn(...spot(), { s: .8, grow: 1.3, v: .3, up: 1.6, life: 1.4, smoke: true });
+    if (h.zap && k < .7 && Math.random() < 20 * dt) puff(...spot(), 2, { c0: 0xeaffff, c1: 0x3a8fd0, s: .06, v: 3, up: 3, r: .1, life: .35, g: 9 });
+  }
+}
+// Blood on your own eyes, when something comes apart in front of you.
+function splash(x, z, col) {
+  const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz), box = $('#splash'); if (d > 5.5 || above() || me()?.st !== 'up' || dx * -Math.sin(L.yaw) + dz * -Math.cos(L.yaw) < 0) return;
+  for (let n = Math.ceil((5.5 - d) * 1.1); n > 0 && box.childElementCount < 9; n--) {
+    const c = el('canvas', undefined, box), t = c.getContext('2d'), s = rnd(30, 12), a = rnd(6.28), q = rnd(1.1, .85); c.width = c.height = 128;
+    t.drawImage(splat[rnd() < .8 ? 1 : 2].material.map.image, 0, 0, 128, 128); t.globalCompositeOperation = 'source-atop'; t.globalAlpha = .95; t.fillStyle = '#' + COL.set(col).getHexString(); t.fillRect(0, 0, 128, 128);
+    c.style.cssText = `width:${s}vmin;height:${s}vmin;left:${50 + Math.cos(a) * 46 * q}%;top:${50 + Math.sin(a) * 44 * q}%;margin:${-s / 2}vmin;rotate:${rnd(360)}deg`; c.onanimationend = () => c.remove();       // around the edges, never over the middle
+  }
+}
+function burst(g) {
+  const { x, z } = g.position, k = g.o?.k, col = BLOOD[k] ?? 0x6a0705, low = g.down ? .3 : 1; bleed(x, z, k); splash(x, z, col);
+  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(flesh, meat(col)); m.scale.set(rnd(1.5, .5), rnd(1, .4), rnd(1.5, .5)).multiplyScalar(g.scale.x); fling(m, x, rnd(1.6, .7) * low, z, 7 * (low + .3), 8 * low, .04, col); }
+  for (const n of k === 'splitter' && !g.fz ? [] : ['head', 'armL', 'armR', 'legL', 'legR', 'torso']) { const m = g.p[n]; if (!m.isMesh) continue; m.removeFromParent(); m.scale.setScalar(g.scale.x); fling(m, x + rnd(.2, -.2), (n === 'torso' ? 1 : 1.4) * low, z + rnd(.2, -.2), 6 * low, (n === 'torso' ? 4 : 9) * low, .14, col); }
+  if (g.hot) for (const b of bits.slice(-12)) if (b.gore && b.t === 0) b.hot = rnd(2.4, .8);
   if (isBoss(g.o?.k)) {
     for (let i = 0; i < 40; i++) burn(x + rnd(1.2, -1.2), rnd(3, .3), z + rnd(1.2, -1.2), { s: 2, grow: 1, v: 3, up: 3, life: 1.1, wait: rnd(.5), smoke: i % 3 === 0 });
     puff(x, 1.6, z, 60, { c0: 0xffd070, c1: 0xc23a0a, s: .16, v: 12, up: 14, life: 1.3, g: 12 }); play('boom', { x, z, vol: 1.3, rev: .8 }); play('boss', { x, z, vol: 1.2, rate: .7 }); if (!calm) shake = 1.5;
   }
   if (g.fz) play('ice', { x, z, vol: .7 });
-  play('gore', { x, z, vol: .9 }); play('die', { x, z, vol: .8, rate: g.o?.k === 'tank' ? .7 : g.o?.k === 'runner' ? 1.35 : 1 });
-});
+  play('gore', { x, z, vol: .9 }); if (!g.down) play('die', { x, z, vol: .8, rate: k === 'tank' ? .7 : k === 'runner' ? 1.35 : 1 });
+}
 // Bodies a stitcher can use. When one is taken, the pieces lying there go with it.
 const syncRemains = pool(() => new THREE.Object3D(), (g, q) => g.position.set(q.x, 0, q.z), g => { let n = 6; if (S?.ph === 'play') for (const b of bits) if (b.gore && n && Math.hypot(b.m.position.x - g.position.x, b.m.position.z - g.position.z) < 2.6) { b.gore = 0; b.t = 3; n--; } });
 const acid = new THREE.MeshBasicMaterial({ color: 0xb8f03a, toneMapped: false }), blob = new THREE.IcosahedronGeometry(.17, 1);
@@ -1786,7 +1887,17 @@ function syncBox(b, now, dt) {
 let shake = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const syncFlames = pool(f => {
-  if (f.fire) { const g = new THREE.Group(); g.position.set(cx(f.c), 0, cz(f.c)); return g; }
+  if (f.fire) { scorch(f); const g = new THREE.Group(); g.position.set(cx(f.c), 0, cz(f.c)); return g; }
+  const x0 = cx(f.c), z0 = cz(f.c), gap = Math.hypot(x0 - L.x, z0 - L.z), size = Math.max(...f.cells.map(c => Math.hypot(cx(c) - x0, cz(c) - z0))) + C;
+  shock(x0, z0, size * 1.7, f.ice ? 0x6fd0ff : 0xffa24a);
+  if (!f.ice) {
+    scorch(f);
+    for (let i = 0; i < (SET.low ? 3 : 9); i++) {          // burning splinters
+      const c = f.cells[Math.floor(rnd(f.cells.length))], m = new THREE.Mesh(plank, meat(0x2a1a10)); m.scale.set(rnd(.9, .4), rnd(.6, .25), 1); fling(m, cx(c), rnd(1.4, .5), cz(c), 4, 9, .06); bits.at(-1).hot = rnd(2.6, 1.2);
+    }
+    if (gap < 11) play('thud', { x: x0, z: z0, vol: 1.6, rev: 0, group: 'thud', max: 3 }); if (gap > 13) play('rumble', { x: x0, z: z0, vol: 3, rev: .7, group: 'rumble', max: 3 });
+    if (gap < 4.6 && me()?.st === 'up' && !above()) deafen();
+  }
   for (const c of f.cells) {
     const far = Math.hypot(cx(c) - cx(f.c), cz(c) - cz(f.c)) / C * .035, spot = r => [cx(c) + rnd(r, -r), cz(c) + rnd(r, -r)];   // fire races outward
     if (f.ice) { for (let i = 0; i < 4; i++) { const [x, z] = spot(1.2); burn(x, rnd(1.1, .1), z, { s: 1.1, grow: .9, v: 1.4, up: .9, life: 1, wait: far, ice: true }); } puff(cx(c), .8, cz(c), 16, { c0: 0xf2fdff, c1: 0x5fb4dc, s: .13, v: 7, up: 7, life: .9, g: 13 }); continue; }
@@ -1919,6 +2030,15 @@ const last = {};
 const changed = (k, v) => last[k] !== v && (last[k] = v, true);
 let flash = '', flashSub = '', flashT = 0;
 const say = (t, sub = '') => { flash = t; flashSub = sub; flashT = sub ? 4 : 1.8; };
+const COMBO = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Five in one', 'Massacre']; let combos = {};
+function comboCheck() {                                  // counts per blast, on the screen of whoever placed it
+  if (!S.flames.length) { combos = {}; return; }
+  for (const f of S.flames) {
+    const was = combos[f.i] ?? 1; if (f.o !== myId || !(f.n > was)) continue; combos[f.i] = f.n;
+    const e = $('#combo'); set(e, f.n > 6 ? `Massacre x${f.n}` : COMBO[f.n]); e.animate([{ opacity: 0, scale: calm ? 1 : 1.7 }, { opacity: 1, scale: 1, offset: .1 }, { opacity: 1, offset: .7 }, { opacity: 0, scale: 1 }], 1600);
+    for (let i = was; i < Math.min(f.n, 9); i++) setTimeout(() => S && play('kill', { vol: .75, rate: 2 ** ([0, 3, 6, 9, 12, 15, 18, 21][i - 1] / 12), rev: .4, exact: true }), 120 + (i - was) * 90);      // one note per kill, climbing
+  }
+}
 const met = {}, NEWS = {        // shown the first time one turns up
   crawler: ['Crawler', 'It slips under crates and kicked bombs roll over it. Watch for crates that move.'],
   spitter: ['Spitter', 'It keeps its distance and spits acid. Step aside or take cover.'],
@@ -1955,6 +2075,7 @@ function hud(p, dt) {
     if (w1.t === 'task') { say('Challenge complete', `Your reward: ${g.name}. ${g.tip}`); play('clear', { vol: .7 }); }
     else { say(g.name, g.tip); play('boxwin', { vol: .8 }); if (w1.k === 'nuke') { play('boom', { vol: 1.6, rate: .4, rev: 1 }); if (!calm) { $('#flash').style.opacity = .85; shake = 1.6; } } }
   }
+  comboCheck(); const weak = p.st === 'up' && !S.cl ? clamp(1 - p.hp / p.max / .42, 0, 1) : 0; $('#dying').style.opacity = weak * (calm ? .9 : .85 + .15 * Math.sin(performance.now() / 170));
   $('#flash').style.opacity = Math.max(0, $('#flash').style.opacity - dt * .9);
   if (changed('game', S.ph === 'break' && !S.wave) && last.game || old === undefined) { old = best(bestKey()); beat1 = []; }      // what there was to beat when this game began
   if (changed('rec', S.wave + S.ph) && !S.cl) { record(); if (S.ph === 'play' && old && S.wave === old.wave + 1 && bestKey()) say('New record', `You have never come this far on ${MAPS[S.map].name}.`); }
@@ -2026,7 +2147,7 @@ function screens(p) {
     else if (document.pointerLockElement) document.exitPointerLock();
   }
   if (changed('screen', want)) for (const id of ['menu', 'lobby', 'pause', 'over']) $('#' + id).hidden = id !== want;
-  $('#hud').hidden = !live; if (!live) $('#hurt').style.opacity = $('#flash').style.opacity = 0;
+  $('#hud').hidden = !live; if (!live) { $('#hurt').style.opacity = $('#dying').style.opacity = $('#flash').style.opacity = 0; $('#splash').replaceChildren(); }
   if (want === 'lobby') {
     const P = Object.values(S.players), solo = mode === 'solo', seats = 4 - P.filter(p => !p.bot).length; set($('#lobbycode'), solo ? S.cl ? 'Classic' : 'Solo' : code);
     set($('#lobbytitle'), solo ? S.cl ? 'Against the computer' : 'You against the zombies' : 'Lobby code'); set($('#bleave'), solo ? 'Back to menu' : 'Leave lobby'); $('#modes').hidden = solo;
@@ -2120,8 +2241,8 @@ function frame(now) {
   for (const [c, col] of cells) { danger.setColorAt(danger.count, COL.set(col)); put(danger, danger.count++, cx(c), .03, cz(c)); } danger.instanceMatrix.needsUpdate = true; if (danger.instanceColor) danger.instanceColor.needsUpdate = true; danger.material.opacity = .2 + Math.sin(now / 70) * .08;
   const glow = [...W.flames.map(f => [cx(f.c), 2, cz(f.c), f.ice ? 45 : f.fire ? 90 : 260, f.ice ? 0x6fd0ff : 0xff8a2a]), ...W.traps.filter(q => q.st === 'on' && q.t <= TRAP.sec).map(q => [cx(q.cells[2]), 2.2, cz(q.cells[2]), rnd(150, 60), 0x8fd8ff]), ...W.bombs.map(b => [b.x, b.y + 1.3, b.z, 22 + rnd(8), b.k === 'ice' ? 0x6fd0ff : 0xff8a2a]), ...(W.box ? [[cx(W.box.c), 1.8, cz(W.box.c), W.box.st === 'roll' ? 20 : 9, 0xffb63a]] : []), ...portG.filter(m => m.visible).map(m => [m.position.x, 1, m.position.z, 16, m.col])].slice(0, 4);
   lamps.forEach((l, i) => { const g = glow[i]; l.intensity = g ? g[3] : 0; if (g) { l.position.set(g[0], g[1], g[2]); l.color.set(g[4]); } });
-  drawParticles(dt); drawFire(dt); drawBits(dt); drawStains(dt); updateSound(p, dt);
-  renderer.render(scene, camera);
+  drawHusks(dt); drawParticles(dt); drawFire(dt); drawBits(dt); drawStains(dt); drawWaves(dt); updateSound(p, dt);
+  renderer.render(scene, camera); if (!SET.low) glowPass();
 }
 requestAnimationFrame(loop);
 
@@ -2149,7 +2270,7 @@ $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#s
 applySettings();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, grabLucky, best, SET, stains, bits, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
