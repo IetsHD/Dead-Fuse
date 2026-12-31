@@ -218,5 +218,10 @@ globalThis.makeSounds = rate => {
       return done(drive(add(low, top, .55), 1.4), .95, .02, .3);
     }),
     breath: [(() => { const L = 4.4, d = env(filt(hiss(L), 'lp', t => 500 + 260 * Math.sin(t * 7), .8), t => pulse(t, .25, 1.9)); let k = 1; add(d, env(filt(hiss(L), 'bp', 1500, .8), t => { if (R() < .002) k = R(1.6); return pulse(t, .3, 1.5) * .25 * k; })); return done(drive(d, 1.8), .9, .05, .5); })()],
+    zap: [(() => {                                                                          // mains hum with crackling sparks; repeats without a seam
+      const L = 2, d = buf(L, t => { const h = Math.sin(TAU * 50 * t) * .5 + Math.sin(TAU * 100 * t) * .45 + Math.sin(TAU * 150 * t) * .25 + Math.sin(TAU * 350 * t) * .12; return Math.tanh(h * 1.8) * .4; });
+      for (let i = 0; i < 46; i++) { const q = R(170, 70); add(d, env(filt(hiss(.05), 'hp', 1800, .7), t => Math.exp(-t * q)), R(.9, .25), R(L - .1, .02)); }
+      return hit(d, .7, .001);
+    })()],
   };
 };
