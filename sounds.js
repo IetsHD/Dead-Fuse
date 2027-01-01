@@ -260,5 +260,19 @@ globalThis.makeSounds = rate => {
     wail: times(3, () => {                                                                   // someone, a long way off
       const s = R(3.2, 2.4), p = R(470, 380); return done(voice({ sec: s, pitch: [[0, p * .8], [s * .2, p * 1.45], [s * .5, p * 1.35], [s, p * .55]], rough: .35, growl: 31, breath: .6, grit: 2, shape: [[0, 0], [s * .18, 1], [s * .55, .8], [s, 0]], mouth: [[[[0, 600], [s * .3, 950], [s, 500]], 4, 1], [[[0, 1500], [s * .3, 1800], [s, 1100]], 5, .6]] }), .85, .05, .4);
     }),
+    shriek: times(3, () => {                                                                // a jump scare: everything at once, without warning
+      const s = R(1.5, 1.25), p = R(1080, 900), d = voice({ sec: s, pitch: [[0, p * .7], [.06, p], [s * .6, p * 1.12], [s, p * .5]], rough: .8, growl: 57, breath: .8, grit: 4.5, shape: [[0, 0], [.012, 1], [s * .55, .85], [s, 0]], mouth: [[[[0, 1000], [.1, 1450], [s, 800]], 3, 1], [[[0, 2200], [.1, 2700], [s, 1700]], 4, .9], [[[0, 3500], [s, 3600]], 5, .5]] });
+      const k = R(1.06, .94); add(d, drive(buf(s, t => [311, 330, 466, 494, 698].reduce((n, f, i) => n + Math.sin(TAU * f * k * t + i + 2 * Math.sin(TAU * f * k * t)), 0) * .3 * pulse(t, .004, .38)), 1.6), .5);      // strings, all a little too close together
+      add(d, buf(s, t => Math.sin(TAU * (46 * t - 2.4 * Math.exp(-t / .05))) * pulse(t, .004, .3)), .8); return hit(drive(d, 1.5), .95, .15);
+    }),
+    pant: times(2, () => {                                                                  // wet, slow breathing, close to your ear
+      const L = 5, d = buf(L); let at = .05;
+      while (at < L - 2.2) {
+        const i = R(.95, .75), o = R(1.4, 1.15), g = R(31, 24);
+        add(d, env(filt(hiss(i), 'bp', t => 800 + 900 * t / i, 2.2), t => Math.sin(Math.PI * t / i) ** 1.4), .7, at);
+        add(d, env(add(filt(hiss(o), 'bp', t => 720 - 330 * t / o, 2), filt(hiss(o), 'bp', 1900, 3), .3), t => Math.min(1, t / .12) * (1 - t / o) ** 1.3 * (.6 + .4 * Math.sin(TAU * g * t))), 1.3, at + i + .12); at += i + o + R(.35, .2);
+      }
+      return done(drive(d, 1.6), .85, .03, .2);
+    }),
   };
 };
