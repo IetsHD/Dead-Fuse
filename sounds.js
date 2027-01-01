@@ -274,5 +274,19 @@ globalThis.makeSounds = rate => {
       }
       return done(drive(d, 1.6), .85, .03, .2);
     }),
+    chop: [(() => {                                                                         // helicopter blades: ten thumps a second over a whining engine
+      const L = 1, x = .2, d = env(filt(hiss(L + x), 'lp', 420, .8), t => .25 + 1.5 * Math.exp(-((t * 10 % 1) / .22))), e = env(filt(hiss(L + x), 'bp', 2100, 2), t => .12 + .4 * Math.exp(-((t * 10 % 1) / .15)));
+      add(d, e, .35); add(d, buf(L + x, t => (Math.sin(TAU * 310 * t) + .6 * Math.sin(TAU * 620 * t)) * .035 + Math.sin(TAU * 40 * t) * .3 * Math.exp(-((t * 10 % 1) / .3)))); return loop(filt(drive(d, 1.7), 'hp', 24), L, .8);
+    })()],
+    radio: times(2, () => {                                                                 // static, a few beeps, and a voice you cannot make out
+      const L = 2.4, d = env(filt(hiss(L), 'bp', t => 1900 + 700 * Math.sin(t * 9), 1), t => .35 + .25 * Math.sin(t * 31) * Math.sin(t * 7)); let at = .12;
+      for (let i = 0; i < 5; i++) { const l = R() < .5 ? .07 : .17; add(d, buf(l, t => Math.sin(TAU * 1050 * t) * Math.min(1, t / .006, (l - t) / .006)), .5, at); at += l + .07; }
+      while (at < L - .4) { const l = R(.2, .1), f = R(700, 400); add(d, env(filt(hiss(l), 'bp', t => f * (1 + .4 * Math.sin(t * 20)), 5), t => Math.sin(Math.PI * t / l)), 2.2, at); at += l + R(.1, .02); }
+      return done(filt(drive(d, 2.2), 'bp', 1500, .6), .75, .01, .1);
+    }),
+    crack: times(3, () => {                                                                 // ice giving way: a sharp snap that runs off through the whole sheet
+      const L = 1.6, d = buf(L); let at = 0; for (let i = 0; i < 16; i++) { const q = R(70, 25); add(d, env(filt(hiss(.12), 'bp', R(4200, 1300), 1.5), t => Math.exp(-t * q)), R(1, .3) * Math.exp(-at), at); at += R(.14, .01) * (1 + i * .05); }
+      add(d, buf(L, t => Math.sin(TAU * (1500 * t * Math.exp(-t * 2.2) + 130 * t)) * pulse(t, .002, .22)), .5); add(d, buf(L, t => Math.sin(TAU * 62 * t) * pulse(t, .004, .2)), .9); return hit(drive(d, 1.6), .9, .2);
+    }),
   };
 };
