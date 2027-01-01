@@ -1364,9 +1364,85 @@ const THEMES = {   // fog colour and thickness, sky light, moonlight, and what t
 };
 function dress(map) {
   const T = THEMES[map]; sky.color.set(T.sky); moon.color.set(T.moon);
+  const A = AIR[map], u = dome.material.uniforms; for (const k of ['size', 'cover', 'stars', 'glow', 'drape']) u[k].value = A[k]; u.sun.value = A.sun ?? 0;
+  for (const k of ['zen', 'cloud', 'orb']) u[k].value.copy(rgb(A[k])); u.veil1.value.copy(rgb(A.veil[0])); u.veil2.value.copy(rgb(A.veil[1])); u.dir.value.set(-.976, 0, -.22).multiplyScalar(Math.sqrt(1 - A.high ** 2)).setY(A.high).normalize(); drawSkyline(map);
   floor.material.color.setRGB(...T.floor); MAT.stone.color.setRGB(...T.stone); plainStone.color.setRGB(...T.stone).multiplyScalar(.6);
 }
 const HALF = N * C / 2;
+/* the sky: colours fading upwards, stars, lights, a moon or sun, drifting clouds and something on the horizon; the walls fade into the same colour as its lower edge */
+const AIR = {      // overhead, clouds, how cloudy, how many stars, moon or sun: colour, size and height; then the lights in the sky: two colours, how bright, and how much they look like curtains
+  yard:  { zen: 0x040b14, cloud: 0x2a4a48, cover: .5, stars: 1, orb: 0xeef4d4, size: .085, high: .5, veil: [0x1d4a44, 0x16324a], glow: .25, drape: 0 },
+  ice:   { zen: 0x050d24, cloud: 0x5d86a0, cover: .3, stars: 1.2, orb: 0xe8f4ff, size: .06, high: .58, veil: [0x3dffa8, 0x8a5cff], glow: .8, drape: 1 },
+  crypt: { zen: 0x04020b, cloud: 0x2a1c48, cover: .38, stars: 1.3, orb: 0xd9c4ff, size: .15, high: .46, veil: [0x7a2ac0, 0xc02a6a], glow: .5, drape: 0 },
+  ruins: { zen: 0x1e1230, cloud: 0xb0603a, cover: .46, stars: .45, orb: 0xffd48a, size: .12, high: .25, veil: [0xa04a2a, 0x6a2a4a], glow: .3, drape: 0, sun: 1 },
+};
+const puffs = (() => {      // soft random blotches that repeat without a seam, used for clouds, lights and moon spots
+  const n = 256, d = new Float32Array(n * n); let amp = .5;
+  for (let g = 4; g <= 64; g *= 2, amp /= 2) {
+    const v = Float32Array.from({ length: g * g }, () => Math.random()), ease = x => x * x * (3 - 2 * x);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x * g / n, Y = y * g / n, i = X | 0, j = Y | 0, a = ease(X - i), b = ease(Y - j), i2 = (i + 1) % g, j2 = (j + 1) % g;
+      d[y * n + x] += amp * ((v[j * g + i] * (1 - a) + v[j * g + i2] * a) * (1 - b) + (v[j2 * g + i] * (1 - a) + v[j2 * g + i2] * a) * b); }
+  }
+  let lo = 1, hi = 0; for (const v of d) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const t = new THREE.DataTexture(Uint8Array.from(d, v => (v - lo) / (hi - lo) * 255), n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+})();
+const skyline = Object.assign(document.createElement('canvas'), { width: 4096, height: 256 }), edge = new THREE.CanvasTexture(skyline); edge.wrapS = THREE.RepeatWrapping; edge.generateMipmaps = false; edge.minFilter = THREE.LinearFilter;
+function drawSkyline(map) {      // far things in green, near things in red
+  const g = skyline.getContext('2d'), W = 4096, H = 256, poly = (...p) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], H - p[i + 1]); g.fill(); }, box = (x, w, h) => poly(x - w / 2, 0, x - w / 2, h, x + w / 2, h, x + w / 2, 0);
+  const ridge = (h, v, waves) => { const q = waves.map(n => [n, rnd(6.28)]), at = x => h + v * q.reduce((s, [n, o]) => s + Math.sin(x / W * 6.2832 * n + o), 0) / q.length, p = [0, 0]; for (let x = 0; x <= W; x += 8) p.push(x, at(x)); poly(...p, W, 0); return at; };
+  const peaks = (h, v, n) => { const p = [], y = Array.from({ length: n }, (_, i) => h + (i % 2 ? v : -v) * rnd(1, .3)); for (let i = 0; i <= n; i++) { const a = y[i % n], b = y[(i + 1) % n]; for (let k = 0; k < 6 && i < n; k++) p.push((i + k / 6) * W / n, a + (b - a) * k / 6 + (k ? rnd(7, -7) : 0)); } poly(0, 0, ...p, W, y[0], W, 0); };
+  const branch = (x, y, a, l, w) => { const X = x + Math.sin(a) * l, Y = y + Math.cos(a) * l; g.lineWidth = w; g.beginPath(); g.moveTo(x, H - y); g.lineTo(X, H - Y); g.stroke(); if (w > .9) for (let i = 0; i < 3; i++) branch(x + (X - x) * rnd(1, .55), y + (Y - y) * rnd(1, .55), a + rnd(.95, -.95), l * rnd(.78, .5), w * .62); };
+  const spread = (n, f) => { for (let i = 0; i < n; i++) f((i + rnd(.85, .15)) * W / n); };
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighten'; g.lineCap = 'round';
+  const layer = c => { g.fillStyle = g.strokeStyle = c; };
+  layer('#0f0');
+  if (map === 'yard') { const y = ridge(66, 16, [2, 5, 9]); spread(150, x => { const h = rnd(46, 20), w = h * .22, b = y(x) - 6; for (let i = 0; i < 3; i++) poly(x - w * (1 - i * .25), b + h * i * .26, x, b + h * (.5 + i * .25), x + w * (1 - i * .25), b + h * i * .26); }); }
+  if (map === 'ice') peaks(118, 58, 34);
+  if (map === 'crypt') { ridge(50, 10, [3, 7]); spread(60, x => { const h = rnd(150, 70), w = rnd(30, 14); box(x, w, h); poly(x - w * .7, h, x, h + w * 2.4, x + w * .7, h); }); }
+  if (map === 'ruins') { ridge(44, 12, [2, 5]); spread(11, x => { const h = rnd(150, 80), w = rnd(190, 90); Math.random() < .5 ? poly(x - w, 0, x, h * 1.1, x + w, 0) : poly(x - w, 0, x - w * .62, h * .62, x - w * .5, h * .9, x + w * .45, h * .92, x + w * .6, h * .55, x + w, 0); }); }
+  layer('#f00');
+  if (map === 'yard') {
+    const y = ridge(38, 9, [3, 8]); spread(34, x => branch(x, y(x) - 4, rnd(.15, -.15), rnd(52, 30), rnd(7, 4)));
+    spread(60, x => { const b = y(x) - 3, h = rnd(20, 11); g.fillRect(x - 1.5, H - b - h, 3, h); g.fillRect(x - h * .3, H - b - h * .75, h * .6, 3); });
+    const x = rnd(3600, 500), b = y(x) - 6; poly(x - 46, b, x - 46, b + 44, x - 8, b + 76, x + 30, b + 44, x + 30, b); poly(x + 30, b, x + 30, b + 92, x + 47, b + 168, x + 64, b + 92, x + 64, b); g.fillRect(x + 45.5, H - b - 186, 3, 22); g.fillRect(x + 41, H - b - 181, 12, 3);      // a church
+  }
+  if (map === 'ice') { peaks(52, 20, 60); spread(110, x => { const h = rnd(48, 22), w = h * .2; for (let i = 0; i < 3; i++) poly(x - w * (1 - i * .25), 26 + h * i * .26, x, 26 + h * (.5 + i * .25), x + w * (1 - i * .25), 26 + h * i * .26); }); }
+  if (map === 'crypt') { ridge(34, 6, [4, 9]); spread(26, x => { const h = rnd(96, 50), w = rnd(44, 22); box(x, w, h); for (const q of [-1, 0, 1]) { const e = x + q * w / 2; box(e, w * .2, h + 14); poly(e - w * .16, h + 14, e, h + 14 + w * .7, e + w * .16, h + 14); } }); }
+  if (map === 'ruins') { const y = ridge(28, 6, [3, 7]); spread(30, x => { const n = 1 + rnd(5) | 0, h = rnd(74, 44); for (let i = 0; i < n; i++) { const k = i > 1 && Math.random() < .6 ? rnd(.8, .25) : 1, e = x + i * 20; box(e, 8, y(x) + h * k); if (k === 1) box(e, 13, y(x) + h + 4); } if (n > 2) g.fillRect(x - 7, H - y(x) - h - 11, 34, 7); }); }
+  edge.needsUpdate = true;
+}
+const rgb = c => COL.set(c).convertLinearToSRGB().clone();      // the sky is painted in screen colours, as the fog is
+const dome = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false,
+  uniforms: Object.fromEntries(Object.entries({ n: puffs, edge, fog_: new THREE.Color(), zen: new THREE.Color(), cloud: new THREE.Color(), orb: new THREE.Color(), veil1: new THREE.Color(), veil2: new THREE.Color(), dir: new THREE.Vector3(), t: 0, size: 0, cover: 0, stars: 0, glow: 0, drape: 0, sun: 0, wet: 0, mist: 0, lit: 0, strike: 0 }).map(([k, value]) => [k, { value }])),
+  vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',      // always behind everything
+  fragmentShader: `uniform sampler2D n, edge; uniform vec3 fog_, zen, cloud, orb, veil1, veil2, dir; uniform float t, size, cover, stars, glow, drape, sun, wet, mist, lit, strike; varying vec3 v;
+    float hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+    float puff(vec2 p) { return texture2D(n, p).r * .7 + texture2D(n, p * 3.7 + .3).r * .3; }
+    void main() {
+      vec3 d = normalize(v); float h = d.y, up = smoothstep(0., .8, h), rim = smoothstep(.0, .22, h); vec3 c = mix(fog_, zen, pow(up, .7));
+      if (h > 0.) {
+        vec2 p = d.xz / (h + .16); float m = acos(clamp(dot(d, dir), -1., 1.)), clear = 1. - wet;
+        vec3 q = d * 95., id = floor(q); float s = hash(id);
+        c += step(.965, s) * smoothstep(.42, .0, length(fract(q) - .5)) * (.35 + 2. * fract(s * 571.)) * (.75 + .25 * sin(t * (1. + 3. * fract(s * 97.)) + s * 900.)) * mix(vec3(.75, .85, 1.), vec3(1., .88, .7), fract(s * 311.)) * stars * rim * clear;
+        float wave = puff(p * .05 + vec2(t * .0016, 0.)), band = pow(1. - abs(2. * wave - 1.), mix(3., 9., drape)), fold = mix(1., .45 + .9 * texture2D(n, vec2(wave * 2. + atan(d.x, d.z) * 1.9099, t * .006)).r, drape);      // lights in the sky
+        c += mix(veil1, veil2, smoothstep(.15, .75, h + (wave - .5) * .6)) * band * fold * glow * rim * clear;
+        c += orb * (exp(-m / (size * 1.1)) * .5 + exp(-m / (size * 5.)) * .22) * (1. - .8 * wet);      // its light in the air around it
+        float disc = smoothstep(size, size * .965, m) * (1. - wet);
+        vec3 side = normalize(cross(dir, vec3(0., 1., 0.))); vec2 o = vec2(dot(d, side), dot(d, cross(side, dir))) / size;
+        float spots = smoothstep(.42, .62, puff(o * .17 + .6)) * .3 + smoothstep(.5, .7, puff(o * .5 + .1)) * .14;
+        c = mix(c, orb * mix((1.14 - spots) * (1. - .28 * dot(o, o)), 1.06 - .12 * dot(o, o), sun), disc);
+        float thick = mix(cover, .96, wet), k = puff(p * .075 + vec2(t * .0032, t * .0011)), e = puff((p + normalize(dir.xz) * .5) * .075 + vec2(t * .0032, t * .0011));
+        float a = smoothstep(1. - thick, 1.28 - thick * .9, k) * rim, near = exp(-m / .5);      // clouds, lighter on the side of the moon
+        vec3 cl = mix(cloud, fog_ * .8, wet * .85) * (.55 + .5 * k + 2.2 * clamp(k - e, -.14, .2)) + orb * near * (1. - a) * .35 * (1. - wet);
+        c = mix(c, cl, a * .9); c += vec3(.55, .65, .8) * lit * (.1 + .36 * k * k) * rim;
+        float turn = atan(d.x, -d.z) / 6.2831853, away = fract(turn - strike + .5) - .5, jag = (texture2D(n, vec2(h * 1.3, strike * 7.)).r - .5) * .05 + (texture2D(n, vec2(h * 7., strike * 3.)).r - .5) * .02;
+        c += vec3(.8, .88, 1.) * lit * (smoothstep(.0016, .0004, abs(away - jag)) + .16 * smoothstep(.014, .0, abs(away - jag))) * smoothstep(.75, .55, h);      // the bolt itself
+        vec2 far = texture2D(edge, vec2(turn, h / .4)).gr * step(h, .399); float low = smoothstep(.0, .1, h);
+        c = mix(c, mix(fog_, fog_ * .62, low), far.x); c = mix(c, mix(fog_, fog_ * .3, low), far.y);
+      }
+      c = mix(c, fog_, mist); gl_FragColor = vec4(c + (hash(vec3(gl_FragCoord.xy, 1.)) - .5) / 200., 1.);      // the grain hides stripes in the dark
+    }` }));
+dome.frustumCulled = false; dome.renderOrder = 1; scene.add(dome);      // after the solid things, so only the sky you can see costs time
 /* weather: a storm gathers before a boss and blows over afterwards, and thick fog on special waves */
 const STORMS = {   // fog colour and how much thicker, then what falls: colour, opacity, speed, length, width, and whether there is lightning
   yard:  { fog: 0x13242c, thick: 1.25, col: 0xa9cfdd, a: .4, vel: [3, -24, 2], len: .9, w: .014, bolts: true },      // thunderstorm
@@ -1395,18 +1471,17 @@ function weather(map, top, out, dt) {
   storm.visible = wet > .02; storm.geometry.instanceCount = SET.low ? DROPS / 3 : DROPS; u.a.value = W.a * wet;
   for (const k of ['x', 'z', 'y']) u.off.value[k] = (u.off.value[k] + u.vel.value[k] * dt) % (k === 'y' ? 15 : 28);
   flare = Math.max(0, flare - dt * 3.5);
-  if (W.bolts && wet > .5 && (bolt -= dt) <= 0) { bolt = rnd(11, 5); if (!calm) flare = 1; setTimeout(() => S && play('boom', { vol: .5, rate: .32, rev: 1 }), rnd(1600, 300)); }      // one soft flash, thunder a moment later
+  if (W.bolts && wet > .5 && (bolt -= dt) <= 0) { bolt = rnd(11, 5); if (!calm) { flare = 1; dome.material.uniforms.strike.value = Math.random(); } setTimeout(() => S && play('boom', { vol: .5, rate: .32, rev: 1 }), rnd(1600, 300)); }      // one soft flash, thunder a moment later
   const lit = flare * (flare > .75 || flare < .55 ? 1 : .35);
   scene.fog.color.set(T.fog).lerp(COL.set(W.fog), wet).lerp(FOGGY, mist).lerp(PALE, lit * .3); scene.background.copy(scene.fog.color);
+  const a = dome.material.uniforms; a.fog_.value.copy(rgb(scene.fog.color)); a.wet.value = wet; a.mist.value = mist; a.lit.value = lit; if (!calm) a.t.value += dt;
   scene.fog.density = top ? 0 : (T.thick * (1 + (W.thick - 1) * wet) + (.15 - T.thick) * mist) * (out ? .5 : 1);
-  sky.intensity = T.light * (1 - .3 * wet) + lit * 3; moon.intensity = T.shine * (1 - .6 * Math.max(wet, mist)) + lit * 2; disc.visible = Math.max(wet, mist) < .4;
+  sky.intensity = T.light * (1 - .3 * wet) + lit * 3; moon.intensity = T.shine * (1 - .6 * Math.max(wet, mist)) + lit * 2;
 }
 const moon = new THREE.DirectionalLight(0xbfe0ff, 1.8); moon.position.set(HALF - 24, 42, HALF - 15); moon.target.position.set(HALF, 0, HALF);
 moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.normalBias = .05;
 Object.assign(moon.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 100 });
 scene.add(moon, moon.target);
-const disc = new THREE.Mesh(new THREE.CircleGeometry(6, 24), new THREE.MeshBasicMaterial({ color: 0xe6f0d8, fog: false }));
-disc.position.set(HALF - 60, 62, HALF - 40); disc.lookAt(HALF, 0, HALF); scene.add(disc);
 const torch = new THREE.SpotLight(0xffe6b8, 26, 30, .6, .7, 1); torch.position.set(.2, -.1, -.95); torch.target.position.set(0, -.1, -6);
 camera.add(torch, torch.target);
 const lamps = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xff8a2a, 0, 16, 1.6); scene.add(l); return l; });
@@ -2435,7 +2510,7 @@ function frame(now) {
   }
   const undead = !!ingame && p.st === 'zed'; hand.visible = !!ingame && !top && !out && !undead; torch.visible = !!ingame && !top && !out; claws.visible = undead; if (changed('undead', undead)) $('#view').classList.toggle('zed', undead && !SET.low);
   const room = Math.max(0, (ingame ? S.r : START) - START) * C, follow = v => HALF + clamp(Math.round((v - HALF) / 6) * 6, -room, room);   // shadows reach 42 m, so they follow you on bigger maps
-  moon.target.position.set(follow(camera.position.x), 0, follow(camera.position.z)); moon.position.copy(moon.target.position).add(V0.set(-24, 42, -15)); disc.position.copy(moon.target.position).add(V0.set(-60, 62, -40));
+  moon.target.position.set(follow(camera.position.x), 0, follow(camera.position.z)); moon.position.copy(moon.target.position).add(V0.set(-24, 42, -15));
   const W = ingame ? S : { zombies: [], bombs: [], flames: [], drops: [], players: {}, box: null, stands: [], traps: [], spits: [] };
   if (map === 'ice') for (let i = 0; i < 2; i++) puff(camera.position.x + rnd(14, -14), top ? 6 : 7, (top ? HALF : camera.position.z) + rnd(14, -14), 1, { c0: 0xffffff, c1: 0xbfe0ff, s: .06, v: .8, life: 3, g: 1.2 });      // snow
   syncZombies([...W.zombies, ...Object.values(W.players).filter(o => o.st === 'zed' && o.id !== myId).map(o => ({ i: 'z' + o.id, k: 'walker', x: o.x, z: o.z, h: o.yaw + Math.PI, hp: 1, mhp: 1, hits: o.hits, who: o }))], dt); syncRemains(W.remains ?? [], dt); syncBombs(W.bombs, dt); syncFlames(W.flames, dt); syncDrops(W.drops, dt); syncDragon(W.dragon ? [W.dragon] : [], dt); syncBox(W.box, now, dt); syncSpits(W.spits, dt); syncPlaces(W, now); syncTraps(W, dt);
