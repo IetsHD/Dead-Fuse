@@ -105,8 +105,9 @@ label{color:var(--dim);display:grid;gap:4px}
 #need:empty,#best:empty,#obest:empty,#oxp:empty{display:none}
 #looks{width:min(820px,94vw);max-height:94vh;overflow:auto}
 #looks .pick{grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}
-#looks .pick label{display:grid;gap:4px;justify-items:center;align-content:center;text-align:center;font-weight:700;line-height:1.1;font-size:17px;min-height:58px;padding:8px 4px}
-#looks .pick i{width:24px;height:24px;border-radius:50%;box-shadow:inset -5px -5px 8px #0008,inset 3px 3px 5px #fff5}
+#looks .pick label{display:grid;gap:4px;justify-items:center;align-content:center;text-align:center;font-weight:700;line-height:1.1;font-size:17px;min-height:50px;padding:6px 4px}
+#looks form{gap:12px}
+#looks .pick i{width:22px;height:22px;border-radius:50%;box-shadow:inset -5px -5px 8px #0008,inset 3px 3px 5px #fff5}
 #looks small{font-weight:500}
 #lvl{font-weight:700;color:var(--fire);font-size:24px}
 #lvlinfo{color:var(--dim)}
@@ -169,6 +170,7 @@ progress::-moz-progress-bar{background:var(--fire)}
   <h2>Your look</h2>
   <div><p id="lvl"></p><progress id="xp"></progress><p id="lvlinfo"></p></div>
   <fieldset class="pick" id="lskin"><legend>Bombs</legend></fieldset>
+  <fieldset class="pick" id="lflame"><legend>Flames</legend></fieldset>
   <fieldset class="pick" id="lglove"><legend>Gloves</legend></fieldset>
   <fieldset class="pick" id="ltitle"><legend>Title under your name</legend></fieldset>
   <button class="go">Done</button>
@@ -1149,7 +1151,8 @@ const LOOKS = {
   skin: [{ name: 'Iron', at: 1, color: '#4a505c' }, { name: 'Copper', at: 2, color: '#d0693a' }, { name: 'Toxic', at: 4, color: '#58b82c', glow: .1 }, { name: 'Blood', at: 6, color: '#a8140e' }, { name: 'Bone', at: 8, color: '#e6dcc0' }, { name: 'Gold', at: 10, color: '#e8a51e', glow: .06 }, { name: 'Void', at: 12, color: '#6a2ae0', glow: .22 }],
   glove: [{ name: 'Your colour', at: 1 }, { name: 'Bone', at: 3, color: '#e6dcc0' }, { name: 'Rot', at: 5, color: '#8fae3c' }, { name: 'Crimson', at: 7, color: '#c01a1a' }, { name: 'Midnight', at: 9, color: '#3a4a9a' }, { name: 'Gold', at: 11, color: '#ffc02e' }],
   title: [{ name: 'No title', at: 1 }, { name: 'Fuse Lighter', at: 2 }, { name: 'Crate Breaker', at: 4 }, { name: 'Night Watch', at: 5 }, { name: 'Gravedigger', at: 7 }, { name: 'Dragon Bait', at: 9 }, { name: 'Nightmare Walker', at: 12 }],
-}, KINDS = Object.keys(LOOKS), ME = { xp: 0, skin: 0, glove: 0, title: 0 };
+  flame: [{ name: 'Ember', at: 1, color: '#ff8a2a' }, { name: 'Crimson', at: 3, color: '#ff1c14' }, { name: 'Toxic', at: 5, color: '#4fe01c' }, { name: 'Violet', at: 8, color: '#4c1cff' }, { name: 'Hot pink', at: 10, color: '#ff2468' }, { name: 'Rainbow', at: 14, colors: ['#ff1c14', '#ff8a2a', '#ffd21c', '#4fe01c', '#4c1cff', '#ff2468'] }],      // no light blue: that means ice
+}, KINDS = Object.keys(LOOKS), ME = { xp: 0, skin: 0, glove: 0, title: 0, flame: 0 };
 const xpFor = l => 200 * l * (l - 1), levelOf = xp => Math.floor((1 + Math.sqrt(1 + xp / 50)) / 2);        // level 2 at 400, 5 at 4,000, 12 at 26,400
 const cleanLook = a => KINDS.map((k, i) => Number.isInteger(a?.[i]) && LOOKS[k][a[i]] ? a[i] : 0), look = (p, k) => LOOKS[k][p?.look?.[KINDS.indexOf(k)]] ?? LOOKS[k][0];      // looks can come from another computer, so check them
 try {
@@ -1163,13 +1166,13 @@ function earn() {
   const p = me(); if (!p || S.ph === 'lobby' || window.noRecords) return;
   const now = earned(p); if (now > paid) { ME.xp += now - paid; gained += now - paid; paid = now; saveMe(); }
 }
-const xpText = () => { const l = levelOf(ME.xp), all = KINDS.flatMap(k => LOOKS[k].filter(o => o.at > wasLevel && o.at <= l).map(o => k === 'skin' ? `${o.name} bombs` : k === 'glove' ? `${o.name} gloves` : `the title ${o.name}`)); return gained ? `+${gained.toLocaleString('en')} experience. ${l > wasLevel ? `You are now level ${l}!` : `Level ${l}.`}${all.length ? ` Unlocked: ${all.join(', ')}.` : ''}` : ''; };
+const xpText = () => { const l = levelOf(ME.xp), all = KINDS.flatMap(k => LOOKS[k].filter(o => o.at > wasLevel && o.at <= l).map(o => k === 'skin' ? `${o.name} bombs` : k === 'glove' ? `${o.name} gloves` : k === 'flame' ? `${o.name} flames` : `the title ${o.name}`)); return gained ? `+${gained.toLocaleString('en')} experience. ${l > wasLevel ? `You are now level ${l}!` : `Level ${l}.`}${all.length ? ` Unlocked: ${all.join(', ')}.` : ''}` : ''; };
 function showLooks() {
   const l = levelOf(ME.xp); set($('#blook'), `Your look (level ${l})`); set($('#lvl'), `Level ${l}`); $('#xp').value = (ME.xp - xpFor(l)) / (xpFor(l + 1) - xpFor(l));
   set($('#lvlinfo'), `${(xpFor(l + 1) - ME.xp).toLocaleString('en')} experience to level ${l + 1}. You earn it with zombies, waves and wins. It only changes how you look.`);
   for (const k of KINDS) {
     const f = $('#l' + k); f.querySelectorAll('label').forEach(e => e.remove());
-    LOOKS[k].forEach((o, i) => { const e = el('label', undefined, f), n = el('input', undefined, e); Object.assign(n, { type: 'radio', name: 'l' + k, value: i, checked: ME[k] === i, disabled: o.at > l }); if (k !== 'title') el('i', undefined, e).style.background = o.color ?? COLORS[0]; el('span', o.name, e); if (o.at > l) el('small', `Level ${o.at}`, e); });
+    LOOKS[k].forEach((o, i) => { const e = el('label', undefined, f), n = el('input', undefined, e); Object.assign(n, { type: 'radio', name: 'l' + k, value: i, checked: ME[k] === i, disabled: o.at > l }); if (k !== 'title') el('i', undefined, e).style.background = o.colors ? `conic-gradient(${[...o.colors, o.colors[0]]})` : o.color ?? COLORS[0]; el('span', o.name, e); if (o.at > l) el('small', `Level ${o.at}`, e); });
   }
 }
 
@@ -1558,8 +1561,14 @@ const fmesh = new THREE.Mesh(fgeo, new THREE.ShaderMaterial({
       gl_FragColor = vec4(vCol.rgb * a * (.55 + n * .9), a * vCol.a); }`,
 }));
 fmesh.frustumCulled = false; fmesh.renderOrder = 5; scene.add(fmesh);
-function burn(x, y, z, o) { if (flames.length < FMAX) flames.push({ x, y, z, vx: rnd(o.v, -o.v), vy: rnd(o.up, o.up * .3), vz: rnd(o.v, -o.v), s: o.s * rnd(1.25, .75), grow: o.grow, life: o.life * rnd(1.25, .75), t: -(o.wait || 0), a: rnd(6.28), spin: rnd(1.5, -1.5), smoke: o.smoke, ice: o.ice }); }
+function burn(x, y, z, o) { if (flames.length < FMAX) flames.push({ x, y, z, vx: rnd(o.v, -o.v), vy: rnd(o.up, o.up * .3), vz: rnd(o.v, -o.v), s: o.s * rnd(1.25, .75), grow: o.grow, life: o.life * rnd(1.25, .75), t: -(o.wait || 0), a: rnd(6.28), spin: rnd(1.5, -1.5), smoke: o.smoke, ice: o.ice, ramp: o.tint?.ramp }); }
 const RAMP = [[1, .86, .5], [1, .55, .12], [.8, .22, .03], [.2, .04, .02]];
+// Everything a blast needs in its owner's colour: ramp for the fire, c0 and c1 for sparks, light for the ring and the lamps.
+const EMBER = { ramp: RAMP, c0: 0xffd070, c1: 0xc23a0a, light: 0xff8a2a }, tinted = hex => {
+  const c = new THREE.Color(hex), v = c.getRGB({}, THREE.SRGBColorSpace), B = [v.r, v.g, v.b], to = (w, k) => B.map(b => (b + (1 - b) * w) * k), hexOf = a => new THREE.Color().setRGB(...a, THREE.SRGBColorSpace).getHex();
+  return { ramp: [to(.5, 1), B, to(0, .62), to(0, .16)], c0: hexOf(to(.6, 1)), c1: hexOf(to(0, .75)), light: c.getHex() };
+}, TINTS = LOOKS.flame.map((o, i) => i ? (o.colors ?? [o.color]).map(tinted) : [EMBER]);
+const tintOf = (owner, seed = rnd(60)) => { const all = TINTS[LOOKS.flame.indexOf(look(S?.players[owner], 'flame'))]; return all[Math.floor(seed) % all.length]; };      // rainbow: a different one every time, unless you give a seed
 const FROST = [[.5, .74, .86], [.2, .46, .66], [.07, .22, .38], [.02, .07, .13]];
 function drawFire(dt) {
   const { iPos, iCol, iAge } = fgeo.attributes; let n = 0;
@@ -1569,7 +1578,7 @@ function drawFire(dt) {
     const k = f.t / f.life, drag = Math.exp(-3 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vx *= drag; f.vz *= drag;
     iPos.setXYZW(n, f.x, f.y, f.z, f.s * (1 + f.grow * (1 - (1 - k) ** 2))); iAge.setXY(n, k, f.a + f.spin * f.t);
     if (pass) { const g = .13 - .05 * k; iCol.setXYZW(n, g, g * 1.05, g, .62); }
-    else { const r = k * 2.99, j = Math.floor(r), u = r - j, ramp = f.ice ? FROST : RAMP, A = ramp[j], B = ramp[j + 1]; iCol.setXYZW(n, A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, A[2] + (B[2] - A[2]) * u, .8); }   // mostly covers, so stacked puffs stay orange instead of white
+    else { const r = k * 2.99, j = Math.floor(r), u = r - j, ramp = f.ice ? FROST : f.ramp ?? RAMP, A = ramp[j], B = ramp[j + 1]; iCol.setXYZW(n, A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, A[2] + (B[2] - A[2]) * u, .8); }   // mostly covers, so stacked puffs stay orange instead of white
     n++;
   }
   fgeo.instanceCount = n; for (const a of [iPos, iCol, iAge]) a.needsUpdate = true;
@@ -1652,7 +1661,7 @@ function fling(m, x, y, z, v, up, floorY = .08, gore = 0) {
 function drawBits(dt) {
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i], p = b.m.position; b.t += dt;
-    if (b.t < b.hot && Math.random() < 24 * dt) burn(p.x, p.y + .12, p.z, { s: .42, grow: .5, v: .25, up: 1.2, life: .5, smoke: Math.random() < .2 });
+    if (b.t < b.hot && Math.random() < 24 * dt) burn(p.x, p.y + .12, p.z, { s: .42, grow: .5, v: .25, up: 1.2, life: .5, smoke: Math.random() < .2, tint: b.tint });
     if (b.gore && b.t > 2.5) { if (b.t < 9) b.m.traverse(o => o.castShadow = false); b.t = 9; continue; }      // stays where it fell
     if (b.gore && b.t < .7 && Math.random() < .3) puff(p.x, p.y, p.z, 1, { c0: b.gore, c1: 0x3a0503, s: .12, v: .5, life: .9, g: 12, r: .05, blood: b.gore });
     if (b.t > 4) { scene.remove(b.m); bits.splice(i, 1); continue; }
@@ -1880,7 +1889,7 @@ const syncZombies = pool(z => { const g = zombieModel(z.k); if (z.m) g.b.scale.x
   if ((g.voice = (g.voice ?? rnd(3)) - dt) <= 0) { g.voice = rnd(9, 3.5); play(VOICE[z.k], { x: z.x, z: z.z, vol: chief ? 1.4 : big ? 1 : .75, rate: PITCH[z.k] ?? 1, group: chief ? 'boss' : 'voice', max: 4 }); }
 }, g => {
   if (!S || S.ph === 'lobby') return; if (g.o?.who && S.players[g.o.who.id]?.st === 'up') { puff(g.position.x, 1, g.position.z, 50, { c0: 0xe8ffc8, c1: 0x6fae3c, s: .18, v: 6, up: 6, life: 1, g: 6 }); play('boxwin', { x: g.position.x, z: g.position.z, vol: 1 }); return; }      // alive again
-  const { x, z } = g.position, c = cell(x, z), k = g.o?.k, f = S.flames.find(f => !f.ice && f.cells.includes(c)), zap = !f && S.traps.some(q => q.st === 'on' && q.cells.includes(c)); g.hot = !!f;
+  const { x, z } = g.position, c = cell(x, z), k = g.o?.k, f = S.flames.find(f => !f.ice && f.cells.includes(c)), zap = !f && S.traps.some(q => q.st === 'on' && q.cells.includes(c)); g.hot = !!f; g.tint = f && tintOf(f.o);
   if (!g.fz && !g.lp && g.age > 1.2 && !isBoss(k) && !['splitter', 'half', 'bomber', 'eater'].includes(k) && husks.length < (SET.low ? 4 : 14) && (zap || f && (f.fire || f.c !== c && Math.random() < .5))) {      // these stay on their feet for a moment
     husks.push({ g, t: 0, zap, life: rnd(1.35, 1), s: rnd(9) }); scene.add(g); play('die', { x, z, vol: .8, rate: k === 'tank' ? .7 : k === 'runner' ? 1.35 : 1 }); return;
   }
@@ -1898,7 +1907,7 @@ function drawHusks(dt) {
     if (h.zap) { if (k < .7) for (const n of ['armL', 'armR', 'head', 'foreL', 'foreR']) p[n]?.rotation.set(rnd(.35, -.35) - (n[0] === 'a' ? 1.1 : 0), rnd(.2, -.2), rnd(.3, -.3)); }
     else { p.armL.rotation.set(-2.2 + Math.sin(t) * .7, 0, -.4); p.armR.rotation.set(-2.2 + Math.cos(t * 1.1) * .7, 0, .4); p.head?.rotation.set(-.4 + Math.sin(t * .7) * .3, Math.sin(t * .5) * .5, 0); }
     const spot = () => { const y = rnd(1.75, .2) * big, a = fall * 1.45, w = .3 * big; return [x + Math.sin(g.rotation.y) * Math.sin(a) * y + rnd(w, -w), Math.max(.15, Math.cos(a) * y), z + Math.cos(g.rotation.y) * Math.sin(a) * y + rnd(w, -w)]; };
-    if (!h.zap) for (let n = (SET.low ? 9 : 18) * dt + rnd(); n > 1; n--) burn(...spot(), { s: .46 * big, grow: .7, v: .25, up: 2.4, life: .4 });
+    if (!h.zap) for (let n = (SET.low ? 9 : 18) * dt + rnd(); n > 1; n--) burn(...spot(), { s: .46 * big, grow: .7, v: .25, up: 2.4, life: .4, tint: g.tint });
     if (Math.random() < (h.zap ? 13 : 5) * dt) burn(...spot(), { s: .8, grow: 1.3, v: .3, up: 1.6, life: 1.4, smoke: true });
     if (h.zap && k < .7 && Math.random() < 20 * dt) puff(...spot(), 2, { c0: 0xeaffff, c1: 0x3a8fd0, s: .06, v: 3, up: 3, r: .1, life: .35, g: 9 });
   }
@@ -1916,7 +1925,7 @@ function burst(g) {
   const { x, z } = g.position, k = g.o?.k, col = BLOOD[k] ?? 0x6a0705, low = g.down ? .3 : 1; bleed(x, z, k); splash(x, z, col);
   for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(flesh, meat(col)); m.scale.set(rnd(1.5, .5), rnd(1, .4), rnd(1.5, .5)).multiplyScalar(g.scale.x); fling(m, x, rnd(1.6, .7) * low, z, 7 * (low + .3), 8 * low, .04, col); }
   for (const n of k === 'splitter' && !g.fz ? [] : ['head', 'armL', 'armR', 'legL', 'legR', 'torso']) { const m = g.p[n]; if (!m.isMesh) continue; m.removeFromParent(); m.scale.setScalar(g.scale.x); fling(m, x + rnd(.2, -.2), (n === 'torso' ? 1 : 1.4) * low, z + rnd(.2, -.2), 6 * low, (n === 'torso' ? 4 : 9) * low, .14, col); }
-  if (g.hot) for (const b of bits.slice(-12)) if (b.gore && b.t === 0) b.hot = rnd(2.4, .8);
+  if (g.hot) for (const b of bits.slice(-12)) if (b.gore && b.t === 0) { b.hot = rnd(2.4, .8); b.tint = g.tint; }
   if (isBoss(g.o?.k)) {
     for (let i = 0; i < 40; i++) burn(x + rnd(1.2, -1.2), rnd(3, .3), z + rnd(1.2, -1.2), { s: 2, grow: 1, v: 3, up: 3, life: 1.1, wait: rnd(.5), smoke: i % 3 === 0 });
     puff(x, 1.6, z, 60, { c0: 0xffd070, c1: 0xc23a0a, s: .16, v: 12, up: 14, life: 1.3, g: 12 }); play('boom', { x, z, vol: 1.3, rev: .8 }); play('boss', { x, z, vol: 1.2, rate: .7 }); if (!calm) shake = 1.5;
@@ -1956,7 +1965,7 @@ const syncBombs = pool(b => {
     g.aura.material.uniforms.t.value = performance.now() / (b.up === 'pull' ? 250 : 1000) % 1000; g.aura.scale.setScalar(b.up === 'pull' ? 1 + .5 * ease(g.age - .6) : .7);
     if (b.up === 'pull' && g.age > .7) { if (!g.sucks) { g.sucks = 1; play('throw', { x: b.x, z: b.z, vol: 1.4, rate: .35, rev: .7 }); } const a = rnd(6.28), d = rnd(5, 2); puff(b.x + Math.cos(a) * d, rnd(1.6, .1), b.z + Math.sin(a) * d, 1, { c0: 0xd9b0ff, c1: 0x3a1a6a, s: .12, v: 0, up: 0, life: .45, g: 0, vx: -Math.cos(a) * d * 2.2, vz: -Math.sin(a) * d * 2.2 }); }
   }
-  if (Math.random() < .7) puff(V0.x, V0.y, V0.z, 1, { c0: U ? new THREE.Color(U.color).getHex() : b.k === 'ice' ? 0xe8fbff : 0xffe08a, c1: b.k === 'ice' ? 0x4fa8d8 : 0xd0461a, s: .08, v: 1.4, up: 2.5, r: .02, life: .35, g: 5 });
+  if (Math.random() < .7) puff(V0.x, V0.y, V0.z, 1, { c0: U ? new THREE.Color(U.color).getHex() : b.k === 'ice' ? 0xe8fbff : tintOf(b.o).c0, c1: b.k === 'ice' ? 0x4fa8d8 : tintOf(b.o).c1, s: .08, v: 1.4, up: 2.5, r: .02, life: .35, g: 5 });
 }, g => g.hiss?.stop());
 
 /* perk machines and portals */
@@ -2007,11 +2016,11 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const syncFlames = pool(f => {
   if (f.fire) { if (!f.burn) scorch(f); const g = new THREE.Group(); g.position.set(cx(f.c), 0, cz(f.c)); return g; }
   const x0 = cx(f.c), z0 = cz(f.c), gap = Math.hypot(x0 - L.x, z0 - L.z), size = Math.max(...f.cells.map(c => Math.hypot(cx(c) - x0, cz(c) - z0))) + C;
-  shock(x0, z0, size * 1.7, f.ice ? 0x6fd0ff : 0xffa24a);
+  shock(x0, z0, size * 1.7, f.ice ? 0x6fd0ff : tintOf(f.o).light);
   if (!f.ice) {
     scorch(f);
     for (let i = 0; i < (SET.low ? 3 : 9); i++) {          // burning splinters
-      const c = f.cells[Math.floor(rnd(f.cells.length))], m = new THREE.Mesh(plank, meat(0x2a1a10)); m.scale.set(rnd(.9, .4), rnd(.6, .25), 1); fling(m, cx(c), rnd(1.4, .5), cz(c), 4, 9, .06); bits.at(-1).hot = rnd(2.6, 1.2);
+      const c = f.cells[Math.floor(rnd(f.cells.length))], m = new THREE.Mesh(plank, meat(0x2a1a10)); m.scale.set(rnd(.9, .4), rnd(.6, .25), 1); fling(m, cx(c), rnd(1.4, .5), cz(c), 4, 9, .06); Object.assign(bits.at(-1), { hot: rnd(2.6, 1.2), tint: tintOf(f.o) });
     }
     if (gap < 11) play('thud', { x: x0, z: z0, vol: 1.6, rev: 0, group: 'thud', max: 3 }); if (gap > 13) play('rumble', { x: x0, z: z0, vol: 3, rev: .7, group: 'rumble', max: 3 });
     if (gap < 4.6 && me()?.st === 'up' && !above()) deafen();
@@ -2019,9 +2028,9 @@ const syncFlames = pool(f => {
   for (const c of f.cells) {
     const far = Math.hypot(cx(c) - cx(f.c), cz(c) - cz(f.c)) / C * .035, spot = r => [cx(c) + rnd(r, -r), cz(c) + rnd(r, -r)];   // fire races outward
     if (f.ice) { for (let i = 0; i < 4; i++) { const [x, z] = spot(1.2); burn(x, rnd(1.1, .1), z, { s: 1.1, grow: .9, v: 1.4, up: .9, life: 1, wait: far, ice: true }); } puff(cx(c), .8, cz(c), 16, { c0: 0xf2fdff, c1: 0x5fb4dc, s: .13, v: 7, up: 7, life: .9, g: 13 }); continue; }
-    for (let i = 0; i < (SET.low ? 4 : 7); i++) { const [x, z] = spot(1); burn(x, rnd(1.7, .3), z, { s: 1.7, grow: .8, v: 1.8, up: 2.6, life: .55, wait: far }); }
+    for (let i = 0; i < (SET.low ? 4 : 7); i++) { const [x, z] = spot(1); burn(x, rnd(1.7, .3), z, { s: 1.7, grow: .8, v: 1.8, up: 2.6, life: .55, wait: far, tint: tintOf(f.o) }); }
     for (let i = 0; i < (SET.low ? 1 : 3); i++) { const [x, z] = spot(.9); burn(x, rnd(2, .8), z, { s: 1.7, grow: 1.2, v: .7, up: 1.7, life: 1.7, wait: far + .2, smoke: true }); }
-    puff(cx(c), .6, cz(c), 5, { c0: 0xffd070, c1: 0xc23a0a, s: .1, v: 8, up: 9, life: .7, g: 12 });                              // sparks
+    const spark = tintOf(f.o); puff(cx(c), .6, cz(c), 5, { c0: spark.c0, c1: spark.c1, s: .1, v: 8, up: 9, life: .7, g: 12 });                              // sparks
   }
   play(f.ice ? 'ice' : 'boom', { x: cx(f.c), z: cz(f.c), vol: 1.3, rev: .5, group: 'boom', max: 5 });
   if (!calm) shake = Math.max(shake, 1.6 / (1 + Math.hypot(cx(f.c) - L.x, cz(f.c) - L.z) / 4));
@@ -2029,7 +2038,7 @@ const syncFlames = pool(f => {
 }, (g, f, dt) => {                                       // a burning row keeps burning for a while
   if (!f.fire || g.age > (f.burn ? 3.7 : 1.3)) return; const spot = () => rnd(1.3, -1.3);
   if (f.burn) {                                             // hellfire: low flames in every cell of the blast
-    for (const c of f.cells) { if (Math.random() < (SET.low ? 6 : 14) * dt) burn(cx(c) + spot(), rnd(.45, .1), cz(c) + spot(), { s: .75, grow: .5, v: .4, up: 2.4, life: .6 }); if (Math.random() < 1.5 * dt) puff(cx(c) + spot(), .4, cz(c) + spot(), 1, { c0: 0xffd070, c1: 0xc23a0a, s: .07, v: 1.2, up: 5, life: 1, g: 2 }); }
+    for (const c of f.cells) { if (Math.random() < (SET.low ? 6 : 14) * dt) burn(cx(c) + spot(), rnd(.45, .1), cz(c) + spot(), { s: .75, grow: .5, v: .4, up: 2.4, life: .6, tint: tintOf(f.o) }); if (Math.random() < 1.5 * dt) puff(cx(c) + spot(), .4, cz(c) + spot(), 1, { c0: tintOf(f.o).c0, c1: tintOf(f.o).c1, s: .07, v: 1.2, up: 5, life: 1, g: 2 }); }
     if ((g.crackle = (g.crackle ?? .1) - dt) < 0) { g.crackle = .9; play('fuse', { x: g.position.x, z: g.position.z, vol: .9, rate: .5 }); } return;
   }
   const { x, z } = g.position;
@@ -2375,7 +2384,7 @@ function frame(now) {
   for (const z of W.zombies) if (z.aim) for (let c = cell(z.x, z.z); S.grid[c] !== WALL && S.grid[c] !== BOX; c += z.aim) cells.set(c, 0xff1a1a);      // where the Ram is about to run
   for (const z of W.zombies) if (z.lp) for (let i = 0; i < 4; i++) { danger.setColorAt(danger.count, COL.set(0xff1a1a)); put(danger, danger.count++, cx(cell(z.lp.x, z.lp.z)), .035 + i * .005, cz(cell(z.lp.x, z.lp.z)), 1 - i * .2); }      // stacked, so it stands out on a bloody floor
   for (const [c, col] of cells) { danger.setColorAt(danger.count, COL.set(col)); put(danger, danger.count++, cx(c), .03, cz(c)); } danger.instanceMatrix.needsUpdate = true; if (danger.instanceColor) danger.instanceColor.needsUpdate = true; danger.material.opacity = .2 + Math.sin(now / 70) * .08;
-  const glow = [...W.flames.map(f => [cx(f.c), 2, cz(f.c), f.ice ? 45 : f.fire ? 90 : 260, f.ice ? 0x6fd0ff : 0xff8a2a]), ...W.traps.filter(q => q.st === 'on' && q.t <= TRAP.sec).map(q => [cx(q.cells[2]), 2.2, cz(q.cells[2]), rnd(150, 60), 0x8fd8ff]), ...W.bombs.map(b => [b.x, b.y + 1.3, b.z, 22 + rnd(8), b.k === 'ice' ? 0x6fd0ff : 0xff8a2a]), ...(W.box ? [[cx(W.box.c), 1.8, cz(W.box.c), W.box.st === 'roll' ? 20 : 9, 0xffb63a]] : []), ...portG.filter(m => m.visible).map(m => [m.position.x, 1, m.position.z, 16, m.col])].slice(0, 4);
+  const glow = [...W.flames.map(f => [cx(f.c), 2, cz(f.c), f.ice ? 45 : f.fire ? 90 : 260, f.ice ? 0x6fd0ff : tintOf(f.o, f.i).light]), ...W.traps.filter(q => q.st === 'on' && q.t <= TRAP.sec).map(q => [cx(q.cells[2]), 2.2, cz(q.cells[2]), rnd(150, 60), 0x8fd8ff]), ...W.bombs.map(b => [b.x, b.y + 1.3, b.z, 22 + rnd(8), b.k === 'ice' ? 0x6fd0ff : tintOf(b.o, b.i).light]), ...(W.box ? [[cx(W.box.c), 1.8, cz(W.box.c), W.box.st === 'roll' ? 20 : 9, 0xffb63a]] : []), ...portG.filter(m => m.visible).map(m => [m.position.x, 1, m.position.z, 16, m.col])].slice(0, 4);
   lamps.forEach((l, i) => { const g = glow[i]; l.intensity = g ? g[3] : 0; if (g) { l.position.set(g[0], g[1], g[2]); l.color.set(g[4]); } });
   drawHusks(dt); drawParticles(dt); drawFire(dt); drawBits(dt); drawStains(dt); drawWaves(dt); updateSound(p, dt);
   renderer.render(scene, camera); if (!SET.low) glowPass();
@@ -2409,7 +2418,7 @@ $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#s
 applySettings(); showLooks();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, earned, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, fire: () => flames, earned, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
