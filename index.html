@@ -103,6 +103,14 @@ label{color:var(--dim);display:grid;gap:4px}
 .two:not(:has(>:not([hidden]))){display:none}
 .pick b{display:block;font-size:21px}
 #views{grid-template-columns:1fr 1fr}
+#dev{right:auto;width:min(440px,100%);padding:22px;align-content:start;background:#081210e6;color-scheme:dark}
+#hud:has(~#dev:not([hidden])){left:min(440px,100%)}
+#hud:has(~#dev:not([hidden])) #dot{display:none}
+#dev>div,#devlist{display:grid;gap:16px;width:auto}
+#dev .pick{grid-template-columns:repeat(3,1fr)}
+#dev #dstate{grid-template-columns:repeat(4,1fr)}
+#dev .pick button,#dev .pick b{font-size:18px;padding:7px 6px;text-align:center;line-height:1.1}
+#dev .pick b{padding:0}
 #bots{grid-auto-flow:column;grid-auto-columns:1fr}
 .pick[hidden],.pick label[hidden]{display:none}
 .pick label:has([disabled]){opacity:.45;cursor:default}
@@ -157,7 +165,7 @@ progress::-moz-progress-bar{background:var(--fire)}
   <button id="bhost">Host a lobby</button>
   <form class="row" id="fjoin"><input id="joincode" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off"><button>Join lobby</button></form>
   <button id="blook"></button>
-  <button class="bset">Settings</button>
+  <div class="row"><button class="bset">Settings</button><button id="bdev">Test mode</button></div>
   <p id="err" role="alert"></p>
 </div></div>
 
@@ -242,6 +250,22 @@ progress::-moz-progress-bar{background:var(--fire)}
   <button class="bset">Settings</button>
   <p class="keys" id="keyscl"><kbd>WASD</kbd> or <kbd>arrows</kbd> move<span>, <kbd>mouse</kbd> look</span><br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Break crates to find upgrades<br>With the kick upgrade, walk into a bomb to kick it<br><kbd>M</kbd> mute, <kbd>Esc</kbd> this menu</p>
   <p class="keys" id="keysz"><kbd>WASD</kbd> move, <kbd>mouse</kbd> look<br><kbd>Space</kbd> or <kbd>click</kbd> drop a bomb<br>Walk into a bomb to kick it<br><kbd>Q</kbd> or <kbd>right click</kbd> use your special bomb<br><kbd>E</kbd> use a mystery box, machine, fence or radio, or hold to revive (co-op)<br><kbd>R</kbd> show the next bomb upgrade at the bomb works<br><kbd>1</kbd> to <kbd>4</kbd> buy upgrades between waves<br><kbd>M</kbd> mute, <kbd>Esc</kbd> free the mouse<br>Every map hides a secret. Look at the walls.</p>
+  <button class="quit">Quit to menu</button>
+</div></div>
+
+<div class="screen" id="dev" hidden><div>
+  <h2>Test mode</h2>
+  <p>The game keeps running while this is open. <kbd>T</kbd> closes and opens it.</p>
+  <button class="go" id="bback">Back to the game</button>
+  <fieldset class="pick" id="dstate">
+    <legend>What the zombies do</legend>
+    <label><input type="radio" name="dstate" value="" checked><b>Normal</b></label>
+    <label><input type="radio" name="dstate" value="idle"><b>Idle</b></label>
+    <label><input type="radio" name="dstate" value="walk"><b>Walk</b></label>
+    <label><input type="radio" name="dstate" value="attack"><b>Attack</b></label>
+  </fieldset>
+  <div id="devlist"></div>
+  <button class="bset">Settings</button>
   <button class="quit">Quit to menu</button>
 </div></div>
 
@@ -384,6 +408,8 @@ const PERKS = {
   power: { name: 'Heavy powder', cost: 2500, color: '#e2402c', tip: 'Your bombs hit zombies twice as hard.' },
 };
 const PERK_CELLS = [[6, 6], [12, 6], [6, 12], [12, 12]].map(core);      // they stand where a block would be, so they never close anything off
+// What can still drop: a power-up that every player already has at its highest stays away.
+const useful = kinds => kinds.filter(k => Object.values(S.players).some(p => k === 'kick' ? !p.kick : p[k] < SHOP.find(s => s.k === k).max));
 const price = (p, i) => SHOP[i].cost * (1 + .5 * (p.buy[i] || 0));
 const COLORS = ['#ff8a2a', '#4fc3e8', '#e8d34f', '#d86ad0'];
 // The bomb works: a fifth machine, next to the middle of the map. One upgrade at a time, for your normal bombs, and it stays yours until the game ends.
@@ -427,7 +453,7 @@ let S = null;            // shared game state; clients get a copy of it from the
 let ids = 1, flow = [], flowBoss = null, flowDecoy = null, flowFood = null, flowParts = null, flowT = 0, crateHp = {};
 
 // vs: players can hurt each other. cl: classic rules (always together with vs). top: classic seen from above.
-const newState = (ph, { vs = false, cl = false, top = true, bots = 0, skill = 1, hard = 1, pick = 'yard', map = pick === 'random' ? 'yard' : pick } = {}) => ({ ph, vs, cl, top, bots, skill, hard, pick, map, stands: [], spits: [], dragon: null, fly: 0, seen: [], remains: [], traps: [], task: null, taskLast: '', lucky: 0, ev: '', evLast: '', evAt: 1, sd: 0, end: 0, last: null, win: null, esc: null, haz: null, hz: 0, sec: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(START, map), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
+const newState = (ph, { vs = false, cl = false, top = true, bots = 0, skill = 1, hard = 1, dev = false, safe = dev, pick = 'yard', map = pick === 'random' ? 'yard' : pick } = {}) => ({ ph, vs, cl, top, bots, skill, hard, dev, safe, pick, map, stands: [], spits: [], dragon: null, fly: 0, seen: [], remains: [], traps: [], task: null, taskLast: '', lucky: 0, ev: '', evLast: '', evAt: 1, sd: 0, end: 0, last: null, win: null, esc: null, haz: null, hz: 0, sec: null, wave: 0, tm: 0, left: 0, r: START, grid: emptyGrid(START, map), players: {}, zombies: [], bombs: [], flames: [], drops: [], box: null });
 const mkPlayer = (id, name, col, look = [0, 0, 0]) => ({ id, name, col, look, x: cx(at(MID, MID)), z: cz(at(MID, MID)), yaw: 0, tp: 0 });
 
 // Co-op starts together in the middle, versus starts far apart.
@@ -458,9 +484,9 @@ function startGame() {
   if (S.cl) return newRound();
   if (S.map === 'crypt') wallUp(3, .16);
   S.traps = TRAP_SPOTS.slice(...Math.random() < .5 ? [0, 2] : [2]).map(q => ({ ...q, st: 'idle', t: 0, by: '' })); for (const q of S.traps) for (const c of q.cells) S.grid[c] = EMPTY;
-  const [works, tower] = [...FORGE_CELLS].sort(() => rnd() - .5); S.stands = [...Object.keys(PERKS).sort(() => rnd() - .5).map((k, i) => ({ k, c: PERK_CELLS[i] })), { k: 'forge', c: works }];
-  if (!S.vs) { S.stands.push({ k: 'radio', c: tower }); S.esc = { st: 'parts', n: 0, dry: 0, t: 0, in: 0, on: 0 }; }
-  addCrates(.5); hideSecret(); placeBox();
+  const works = FORGE_CELLS[Math.floor(rnd(4))]; S.stands = [...Object.keys(PERKS).sort(() => rnd() - .5).map((k, i) => ({ k, c: PERK_CELLS[i] })), { k: 'forge', c: works }];
+  if (!S.dev) addCrates(.5); hideSecret(); placeBox();
+  if (S.dev) { S.ph = 'play'; S.wave = 1; }      // test mode: no waves and no crates, only what you add yourself
 }
 /* classic: short rounds in a small arena, first to WINS */
 const WINS = 3, ROUND = 120;
@@ -655,8 +681,16 @@ function spawnZombie(kind) {
   addZombie(k, c); if (!S.seen.includes(k)) S.seen.push(k);
 }
 function addZombie(k, c, more) {
-  let hp = ZOMBIES[k].hp + (isBoss(k) ? 6 * (Object.keys(S.players).length - 1) + 8 * (S.wave / 5 - 1) : 0); if (hp > 1) hp = Math.round(hp * tough().hp);
+  let hp = ZOMBIES[k].hp + (isBoss(k) ? 6 * (Object.keys(S.players).length - 1) + 8 * (Math.max(S.wave, 5) / 5 - 1) : 0); if (hp > 1) hp = Math.round(hp * tough().hp);
   S.zombies.push({ i: ids++, k, x: cx(c) + rnd(.6, -.6), z: cz(c) + rnd(.6, -.6), h: 0, hp, mhp: hp, age: 0, cd: .3, ...more });
+}
+// Test mode: wanders through the corridors, straight on for as long as it can.
+function roam(z, go, low) {
+  const c = cell(z.x, z.z), free = c => S.grid[c] === EMPTY || low && S.grid[c] === CRATE, far = z.to ? Math.hypot(cx(z.to) - z.x, cz(z.to) - z.z) : 0;
+  if (far < .2 || far > 4.5 || !free(z.to)) {
+    const ways = DIRS.filter(d => free(c + d)); z.way = ways.includes(z.way) ? z.way : ways.filter(d => d !== -z.way).sort(() => rnd() - .5)[0] ?? ways[0]; z.to = z.way && c + z.way; if (!z.to) return;
+  }
+  z.h = Math.atan2(cx(z.to) - z.x, cz(z.to) - z.z); slide(z, Math.sin(z.h) * go, Math.cos(z.h) * go, .45, [], low);
 }
 // Steps to the nearest target for every cell; crates can be dug through at a cost, so zombies weigh digging vs walking round.
 function flowTo(targets, dig) {
@@ -667,8 +701,11 @@ function flowTo(targets, dig) {
   }
   return out;
 }
-/* the way out (not in versus): find three radio parts in the crates, call for help, hold out until the helicopter comes at sunrise, and leave with it or stay */
+/* the way out (not in versus): after wave 15 a radio tower comes out of the ground. Find three radio parts in the crates, call for help, hold out until the helicopter comes at sunrise, and leave with it or stay */
 const ESCAPE = { from: 15, parts: 3, odds: 60, sec: 120, wait: 45, board: 3, near: 2.6 };      // odds: every crate without a part makes the next one likelier; about ten crates each
+const noParts = () => ({ st: 'parts', n: 0, dry: 0, t: 0, in: 0, on: 0 });
+const towerCell = () => S.vs ? 0 : FORGE_CELLS[3 - FORGE_CELLS.indexOf(S.stands.find(q => q.k === 'forge').c)];      // where a block is until then, across the middle from the bomb works
+function raiseTower() { S.stands = [...S.stands, { k: 'radio', c: towerCell() }]; S.esc = noParts(); }      // no parts drop before it stands there
 function findPart(p) {
   const e = S.esc; if (++e.n >= ESCAPE.parts) e.st = 'ready'; for (const q of Object.values(S.players)) tell(q, 'part', e.n);
 }
@@ -682,7 +719,7 @@ function stepEscape(ups, dt) {
     const mid = cx(at(MID, MID)); e.on = ups.filter(p => Math.hypot(p.x - mid, p.z - mid) < ESCAPE.near).length; e.in = e.on === ups.length ? e.in + dt : 0;
     if (e.in >= ESCAPE.board || e.t <= 0 && e.on > ups.length / 2) { S.ph = 'over'; S.win = { out: true }; }      // everybody still standing has to be there; when time runs out, most of them
     else if (e.t <= 0) Object.assign(e, { st: 'away', t: 14 });
-  } else if (e.t <= 0) S.esc = { st: 'parts', n: 0, dry: 0, t: 0, in: 0, on: 0 };      // you stayed: it can be called again
+  } else if (e.t <= 0) S.esc = noParts();      // you stayed: it can be called again
 }
 /* dangers: now and then the map itself turns on everybody, zombies too. warn: seconds before it gets dangerous; sec: when it is over */
 const HAZARD = { from: 4, chance: .4 }, HAZ = {
@@ -705,7 +742,7 @@ function callHazard() {
   }
   if (h.k === 'ruins') {                         // blocks close to somebody, each falling into one corridor cell. Half of them always stay
     const all = S.grid.map((g, c) => c).filter(c => pillar(c) && reach(c) < S.r - 1), up = all.filter(c => S.grid[c] === WALL), far = c => Math.hypot(cx(c) - p.x, cz(c) - p.z);
-    const free = up.length < all.length * .3 ? [] : up.filter(c => far(c) < 13 && !S.stands.some(q => q.c === c) && !S.sec?.q.some(q => q.c + q.d === c) && !S.traps.some(q => q.c === c || q.cells.some(t => DIRS.some(d => t + d === c))));
+    const free = up.length < all.length * .3 ? [] : up.filter(c => far(c) < 13 && c !== towerCell() && !S.stands.some(q => q.c === c) && !S.sec?.q.some(q => q.c + q.d === c) && !S.traps.some(q => q.c === c || q.cells.some(t => DIRS.some(d => t + d === c))));
     for (const c of free.sort((a, b) => far(a) - far(b) + rnd(4, -4)).slice(0, 4)) { const d = [...DIRS].sort(() => rnd() - .5).find(d => S.grid[c + d] === EMPTY || S.grid[c + d] === CRATE); if (d) { h.walls.push(c); h.cells.push(c + d); } }
     if (!h.walls.length) return;
   }
@@ -733,7 +770,7 @@ function stepHazard(dt) {
 const SECRET = { ice: 15, crypt: 30, souls: 5, near: 6, pts: 1500 };
 function hideSecret() {
   const busy = new Set([...SPAWNS, ...S.traps.flatMap(q => q.cells), ...ports().flat()]), spots = [], q = [];
-  S.grid.forEach((g, c) => { if (g !== WALL && reach(c) > 3 && reach(c) < START - 1 && !busy.has(c)) for (const d of DIRS) if (S.grid[c + d] === WALL && reach(c + d) < START && pillar(c + d) && !S.stands.some(q => q.c === c + d)) spots.push({ c, d }); });
+  S.grid.forEach((g, c) => { if (g !== WALL && reach(c) > 3 && reach(c) < START - 1 && !busy.has(c)) for (const d of DIRS) if (S.grid[c + d] === WALL && reach(c + d) < START && pillar(c + d) && c + d !== towerCell() && !S.stands.some(q => q.c === c + d)) spots.push({ c, d }); });
   for (let far = 9; q.length < 3 && far >= 0; far--) for (const o of spots.sort(() => rnd() - .5)) if (q.length < 3 && q.every(p => Math.hypot(cx(p.c) - cx(o.c), cz(p.c) - cz(o.c)) > far * C)) q.push({ ...o, on: 0, n: 0, t: 0 });
   S.sec = { q, done: 0, bad: 0 };
 }
@@ -769,7 +806,7 @@ function stepVersus(P, ups, dt) {
   if (won !== null) { S.ph = 'over'; S.win = won ? { id: won.id, name: won.name } : null; }
 }
 function hurtPlayer(p, dmg, owner) {
-  const by = S.players[owner];
+  if (S.safe) return; const by = S.players[owner];
   if (p.st === 'zed') { p.st = 'dead'; p.back = 6; if (by && by !== p) { by.pts += ZED_POINTS; by.kills++; } return; }
   if (p.st !== 'up') return;
   if (!by) dmg *= tough().dmg;
@@ -802,7 +839,7 @@ function hurtZombie(z, dmg, owner, how) {
   if (z.k === 'bomber') addBomb('bomber', cell(z.x, z.z), { range: 1, t: p ? .4 : .9, own: owner });      // killed: goes off at once. Reached you: just time to run
   if (isBoss(z.k)) {                             // everyone shares the reward
     for (const q of Object.values(S.players)) q.pts += BONUS;
-    const c = cell(z.x, z.z); ['bombs', 'range', 'spd'].forEach((k, i) => { const at = [c, ...DIRS.map(d => c + d)].filter(n => S.grid[n] === EMPTY)[i]; if (at) S.drops.push({ i: ids++, c: at, k }); });
+    const c = cell(z.x, z.z); useful(['bombs', 'range', 'spd']).forEach((k, i) => { const at = [c, ...DIRS.map(d => c + d)].filter(n => S.grid[n] === EMPTY)[i]; if (at) S.drops.push({ i: ids++, c: at, k }); });
   }
 }
 // Does the car door stop this blast? Only from the front, and not while its owner is frozen.
@@ -849,9 +886,9 @@ function explode(b) {
   if (!ice) for (const c of cells) if (S.grid[c] === CRATE) {
     S.grid[c] = EMPTY; progress('crates', who, 1);
     if (p) p.pts += p.x2 > 0 ? 20 : 10;
-    const kinds = S.cl ? ['bombs', 'bombs', 'range', 'range', 'spd', 'kick'] : ['bombs', 'range', 'spd'];
-    if (S.esc?.st === 'parts' && S.wave >= ESCAPE.from && S.esc.n + S.drops.filter(d => d.k === 'part').length < ESCAPE.parts && Math.random() < ++S.esc.dry / ESCAPE.odds) { S.esc.dry = 0; S.drops.push({ i: ids++, c, k: 'part' }); }
-    else if (Math.random() < (S.cl ? .32 : reach(c) >= START ? .35 : .22)) S.drops.push({ i: ids++, c, k: kinds[Math.floor(rnd(kinds.length))] });
+    const kinds = useful(S.cl ? ['bombs', 'bombs', 'range', 'range', 'spd', 'kick'] : ['bombs', 'range', 'spd']);
+    if (S.esc?.st === 'parts' && S.esc.n + S.drops.filter(d => d.k === 'part').length < ESCAPE.parts && Math.random() < ++S.esc.dry / ESCAPE.odds) { S.esc.dry = 0; S.drops.push({ i: ids++, c, k: 'part' }); }
+    else if (kinds.length && Math.random() < (S.cl ? .32 : reach(c) >= START ? .35 : .22)) S.drops.push({ i: ids++, c, k: kinds[Math.floor(rnd(kinds.length))] });
   }
   blastSecret(cells, who);
   for (const o of S.bombs) if (cells.includes(o.c)) o.t = Math.min(o.t, .1);   // chain reaction
@@ -1042,7 +1079,9 @@ function step(dt) {
     if (chill && ((z.fz -= dt), !boss)) continue;                                     // frozen solid; a boss only slows down
     const T = ZOMBIES[z.k], c = cell(z.x, z.z), base = T.speed * tough().speed, speed = (z.rage > 0 ? Math.max(base, Math.min(5.2, base * 1.8)) : base) * (chill ? .5 : 1) * dt;
     const lured = !boss && flowDecoy?.[c] < 11, foe = ups.map(p => [Math.hypot(p.x - z.x, p.z - z.z), p]).sort((a, b) => a[0] - b[0])[0];
-    if (foe && trick(z, foe, ups, dt)) continue;
+    const told = (z.dev === 'idle' || z.dev === 'walk') && !z.lp && !(z.stag > 0);      // test mode; a jump is finished first
+    if (!told && foe && trick(z, foe, ups, dt)) continue;
+    if (told) { if (z.dev === 'walk') roam(z, speed, low); continue; }
     const goal = lured ? null : z.k === 'eater' && flowFood?.[c] < 9 ? S.bombs.filter(edible) : z.k === 'stitcher' && hungry(z) && flowParts?.[c] < Infinity && foe?.[0] > 4 ? S.remains : null, seek = !!goal?.length;      // some go after other things than you
     const way = lured ? flowDecoy : seek ? z.k === 'eater' ? flowFood : flowParts : (boss || low) && flowBoss || flow, dig = boss || low ? 1 : 5;
     const near = (lured ? S.bombs.filter(b => b.k === 'decoy' && !b.v) : seek ? goal : ups).map(p => [Math.hypot(p.x - z.x, p.z - z.z), p]).sort((a, b) => a[0] - b[0])[0];
@@ -1080,6 +1119,7 @@ function step(dt) {
       if (z.cd <= 0) { hurtPlayer(near[1], T.dmg); z.cd = 1; z.hits = (z.hits || 0) + 1; }
       continue;
     }
+    if (z.dev === 'attack') { z.h = Math.atan2(tx - z.x, tz - z.z); if (z.cd <= 0) { z.cd = 1.2; z.hits = (z.hits || 0) + 1; } continue; }      // test mode: hits the air where it stands
     if (way[c] > 1) {
       let best = c, bestCost = Infinity;
       for (const d of DIRS) {
@@ -1112,13 +1152,14 @@ function step(dt) {
   }
   S.zombies = S.zombies.filter(z => !z.dead);
 
-  if (S.ph === 'play' && !S.left && !S.zombies.length) {
+  if (S.ph === 'play' && !S.dev && !S.left && !S.zombies.length) {
     S.ph = 'break'; S.tm = BREAK; S.remains = []; if (S.ev) P.forEach(p => p.pts += BONUS); pickEvent();
     if (!S.vs) P.filter(p => p.st !== 'up').forEach(spawn);
     if (S.task?.k === 'nohit' || S.task?.k === 'fast') (S.vs ? ups.filter(p => p.st === 'up') : P.slice(0, 1)).forEach(p => winTask(taskKey(p)));
     addCrates(.18);
     const grows = !S.vs && S.wave % 5 === 0 && S.r < LARGEST; if (grows) { growMap(); S.tm = BREAK + 10; }
     if (S.box?.st === 'idle' && (grows || S.box.used)) placeBox(grows || undefined);
+    if (!S.vs && !S.esc && S.wave >= ESCAPE.from) raiseTower();
   }
 }
 
@@ -1223,7 +1264,7 @@ function tick() {
   if (mode === 'client' && now - lastSeen > 8000) return leave('Lost connection to the host.');
   if (mode !== 'client' || tickN % 2) act({ t: 'pos', x: L.x, z: L.z, yaw: L.yaw, rev: !!keys.KeyE, tp: L.tp });
   if (mode === 'client') return;
-  if (!(mode === 'solo' && paused)) step(dt);
+  if (!(mode === 'solo' && paused && !S.dev)) step(dt);
   if (tickN % 2) broadcast();
   for (const id in conns) if (now - conns[id].seen > 8000) drop(id);
 }
@@ -1263,7 +1304,7 @@ const saveMe = () => { try { localStorage.dfLook = JSON.stringify(ME); } catch {
 let paid = 0, gained = 0, wasLevel = 1;                 // experience already added for this game, all of it together, and the level it began at
 const earned = p => Math.round((p.kills * 10 + p.kos * 50 + (S.cl ? p.win * 100 : (S.wave - (S.ph === 'play' ? 1 : 0)) * 40) + (S.ph === 'over' && S.win?.id === myId ? 200 : 0) + (S.ph === 'over' && S.win?.out ? 500 : 0)) * (S.cl ? 1 : tough().xp));
 function earn() {
-  const p = me(); if (!p || S.ph === 'lobby' || window.noRecords) return;
+  const p = me(); if (!p || S.ph === 'lobby' || S.dev || window.noRecords) return;
   const now = earned(p); if (now > paid) { ME.xp += now - paid; gained += now - paid; paid = now; saveMe(); }
 }
 const xpText = () => { const l = levelOf(ME.xp), all = KINDS.flatMap(k => LOOKS[k].filter(o => o.at > wasLevel && o.at <= l).map(o => k === 'skin' ? `${o.name} bombs` : k === 'glove' ? `${o.name} gloves` : k === 'flame' ? `${o.name} flames` : `the title ${o.name}`)); return gained ? `+${gained.toLocaleString('en')} experience. ${l > wasLevel ? `You are now level ${l}!` : `Level ${l}.`}${all.length ? ` Unlocked: ${all.join(', ')}.` : ''}` : ''; };
@@ -1279,7 +1320,7 @@ function showLooks() {
 /* ============================ RECORDS ============================ */
 // Kept in this browser, per map, and apart for playing alone and together. Not for versus or classic.
 let old, beat1 = [];
-const bestKey = () => S && !S.vs && !S.cl ? S.map + (mode !== 'solo' ? ' team' : '') + (tough() === HARD[1] ? '' : ' ' + tough().name.toLowerCase()) : '';
+const bestKey = () => S && !S.vs && !S.cl && !S.dev ? S.map + (mode !== 'solo' ? ' team' : '') + (tough() === HARD[1] ? '' : ' ' + tough().name.toLowerCase()) : '';
 function best(key) { try { const o = JSON.parse(localStorage.dfBest || '{}')[key]; return o && [o.wave, o.pts, o.kills].every(Number.isFinite) ? o : null; } catch { return null; } }
 const bestText = o => `wave ${o.wave}, ${o.pts.toLocaleString('en')} points, ${o.kills} kills${o.out ? ', escaped' : ''}`;
 function record() {
@@ -2292,8 +2333,13 @@ const swirl = color => new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, c
   vertexShader: 'varying vec2 v; void main() { v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: 'uniform float t; uniform vec3 c; varying vec2 v; void main() { float r = length(v), s = .5 + .5 * sin(atan(v.y, v.x) * 3. + r * 9. + t * 4.); gl_FragColor = vec4(c * smoothstep(1., .8, r) * (.25 + s * .8 + smoothstep(.12, .0, abs(r - .86))), 1.); }' });
 const PORTCOL = [0xb46bff, 0x3affc0], portG = PORTS.flatMap((w, i) => w.map(c => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5).rotateX(-Math.PI / 2), swirl(PORTCOL[i])); m.position.set(cx(c), .06, cz(c)); m.c = c; m.col = PORTCOL[i]; m.visible = false; scene.add(m); return m; }));
+function rising(g, c, now) {                      // the tower pushes itself out of the ground
+  if (!g.up) { g.up = now; play('rumble', { x: cx(c), z: cz(c), vol: 2, rate: .8, rev: .8 }); }
+  const k = calm ? 1 : clamp((now - g.up) / 3500, 0, 1); if (k < 1) { puff(cx(c) + rnd(1.5, -1.5), .2, cz(c) + rnd(1.5, -1.5), 3, { c0: 0xa89a80, c1: 0x3a342a, s: .14, v: 2, up: 3, life: .9, g: 9 }); shake = Math.max(shake, .25 / (1 + Math.hypot(cx(c) - L.x, cz(c) - L.z) / 8)); }
+  return -9.2 * (1 - k) ** 2;
+}
 function syncPlaces(W, now) {
-  for (const k in standG) { const q = W.stands.find(q => q.k === k), g = standG[k]; g.visible = !!q; if (q) g.position.set(cx(q.c), 0, cz(q.c)); }
+  for (const k in standG) { const q = W.stands.find(q => q.k === k), g = standG[k]; g.visible = !!q; if (q) g.position.set(cx(q.c), k === 'radio' ? rising(g, q.c, now) : 0, cz(q.c)); else g.up = 0; }
   const e = W.esc; if (e) { standG.radio.bulbs.forEach((m, i) => m.color.set(e.st !== 'parts' || e.n > i ? 0x5aff8a : 0x401010)); standG.radio.blink.visible = now % 1400 < (e.st === 'parts' ? 160 : 700); }
   standG.forge.top.rotation.y = now / 1200; if (changed('offer', offer)) standG.forge.paint();
   for (const m of portG) {
@@ -2598,7 +2644,7 @@ function hud(p, dt) {
   if (changed('wave', S.wave)) { $('#wave svg').innerHTML = tally(S.wave); const soon = S.wave + 3 + Math.max(0, tough().soon); ['walker', ...COMING.filter(([, from]) => from <= soon).map(([k]) => k), ...soon > 2 ? ['half'] : [], bossOf(S.wave + 1), bossOf(S.wave + 2)].forEach(k => k && fetchReal(k)); }
   if (changed('sndPh', S.ph) && S.ph === 'break' && S.wave) play('clear', { vol: .6, rev: .5 });
   const top = above(); $('#map').hidden = top || S.haz?.k === 'crypt' && S.haz.t > HAZ.crypt.warn && S.haz.t < HAZ.crypt.sec - .6; $('#dot').hidden = top; $('#hp').hidden = S.cl || p.st === 'zed'; const last1 = alone(), e0 = S.esc?.st === 'call';
-  set($('#left'), S.cl ? S.ph !== 'play' ? `First to ${WINS} rounds` : S.tm > 0 ? `${Math.floor(S.tm / 60)}:${String(Math.floor(S.tm % 60)).padStart(2, 0)} left` : 'Sudden death' : last1 ? `${last1 === p ? 'You are' : `${last1.name} is`} the last one alive: ${Math.max(0, Math.ceil(STAND - last1.stand))}s to win` : S.ph === 'play' ? e0 ? 'Hold out' : `${S.left + S.zombies.length} zombies left` : 'Between waves');
+  set($('#left'), S.cl ? S.ph !== 'play' ? `First to ${WINS} rounds` : S.tm > 0 ? `${Math.floor(S.tm / 60)}:${String(Math.floor(S.tm % 60)).padStart(2, 0)} left` : 'Sudden death' : last1 ? `${last1 === p ? 'You are' : `${last1.name} is`} the last one alive: ${Math.max(0, Math.ceil(STAND - last1.stand))}s to win` : S.ph === 'play' ? e0 ? 'Hold out' : S.dev ? 'Test mode, T for the menu' : `${S.left + S.zombies.length} zombies left` : 'Between waves');
   $('#hp i').style.width = p.hp / p.max * 100 + '%'; $('#hp i').style.background = p.hp < 40 ? 'var(--blood)' : 'var(--rot)';
   const mine = S.bombs.filter(b => b.o === myId && !b.k).length, armed = S.bombs.some(b => b.o === myId && b.k === 'remote');
   if (changed('spec', armed + JSON.stringify(p.sp))) { const e = $('#special'); e.replaceChildren(); if (armed || p.sp) { el('kbd', 'Q ', e); el('span', armed ? 'Set off the remote bomb' : `${SPECIAL[p.sp.k].name} x${p.sp.n}`, e).style.color = SPECIAL[armed ? 'remote' : p.sp.k].color; } }
@@ -2613,19 +2659,13 @@ function hud(p, dt) {
   set($('#task'), !T1 ? '' : st === 'done' ? 'Challenge complete' : `Challenge: ${TASKS[T1.k].text(T1.n)}${st || T1.k === 'nohit' ? '' : T1.k === 'fast' ? ` (${Math.ceil(T1.t)}s left)` : ` (${T1.got[key] || 0}/${T1.n})`}`); $('#task').className = st || '';
   if (changed('task', T1 ? T1.k + S.wave : '') && T1) { say('Challenge', `${TASKS[T1.k].text(T1.n)} for a free special bomb or perk.`); play('buy', { vol: .5, rate: .8 }); }
   const e = S.esc, clockOf = t => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, 0)}`, alive = Object.values(S.players).filter(o => o.st === 'up').length;
-  set($('#goal'), !e || S.wave < ESCAPE.from && e.st === 'parts' ? '' : e.st === 'parts' ? `Radio parts ${e.n}/${ESCAPE.parts}, hidden in crates` : e.st === 'ready' ? 'Call for help at the radio mast' : e.st === 'call' ? `Helicopter in ${clockOf(e.t)}` : e.st === 'here' ? `Stand in the circle under the helicopter. It leaves in ${clockOf(e.t)}${alive > 1 ? ` (${e.on}/${alive} there)` : ''}` : '');
-  const step1 = !e ? '' : e.st === 'parts' ? S.wave >= ESCAPE.from ? 'parts' : '' : e.st; if (flashT <= 0 && changed('esc', step1)) {      // after whatever is on the screen now
-    if (step1 === 'parts') { say('There is a way out', `Find ${ESCAPE.parts} radio parts in the crates and take them to the radio mast.`); play('radio', { vol: .8, rev: .4 }); }
-    if (step1 === 'call') { say('Help is on its way', 'Hold out until the sun comes up.'); play('radio', { vol: 1, rev: .4 }); }
-    if (step1 === 'here') { say('The helicopter is here', alive > 1 ? 'Everybody into the circle in the middle to escape, or stay and fight on.' : 'Stand in the circle in the middle to escape, or stay and fight on.'); play('clear', { vol: .9 }); }
-    if (step1 === 'away') say('You stayed behind', 'Find three new parts to call it again.');
-  }
+  set($('#goal'), !e ? '' : e.st === 'parts' ? `Radio parts ${e.n}/${ESCAPE.parts}, hidden in crates` : e.st === 'ready' ? 'Call for help at the radio tower' : e.st === 'call' ? `Helicopter in ${clockOf(e.t)}` : e.st === 'here' ? `Stand in the circle under the helicopter. It leaves in ${clockOf(e.t)}${alive > 1 ? ` (${e.on}/${alive} there)` : ''}` : '');
   if (S.haz && changed('hazard', S.haz.i)) { say(HAZ[S.haz.k].name, HAZ[S.haz.k].tip); play('down', { vol: .6, rate: 1.2, rev: .5 }); }
   if (S.win?.out !== true && changed('light', p.news?.t === 'secret' && p.news.n) && last.light) { const g = PERKS[p.news.k]; say('You found the secret', g ? `Your reward: ${g.name}. ${g.tip}` : `Your reward: ${SECRET.pts} points.`); play('boxwin', { vol: 1, rev: .8 }); play('clear', { vol: .7, rate: 1.3 }); }
   set($('#boost'), ['x2', 'ammo'].filter(k => p[k] > 0).map(k => `${LUCK[k === 'x2' ? 'double' : k].name} ${Math.ceil(p[k])}s`).join('   '));
   const w1 = p.news; if (changed('news', w1?.n) && w1) {
     const g = LUCK[w1.k] ?? SPECIAL[w1.k] ?? PERKS[w1.k] ?? UPS[w1.k];
-    if (w1.t === 'secret') {} else if (w1.t === 'part') { say(`Radio part ${w1.k} of ${ESCAPE.parts}`, w1.k < ESCAPE.parts ? 'The others are in the crates too.' : 'Take them to the radio mast in the middle and call for help.'); play('radio', { vol: .7, rate: 1.1 }); }
+    if (w1.t === 'secret') {} else if (w1.t === 'part') { say(`Radio part ${w1.k} of ${ESCAPE.parts}`, w1.k < ESCAPE.parts ? 'The others are in the crates too.' : 'Take them to the radio tower near the middle and call for help.'); play('radio', { vol: .7, rate: 1.1 }); }
     else if (w1.t === 'task') { say('Challenge complete', `Your reward: ${g.name}. ${g.tip}`); play('clear', { vol: .7 }); }
     else { say(g.name, g.tip); play('boxwin', { vol: .8 }); if (w1.k === 'nuke') { play('boom', { vol: 1.6, rate: .4, rev: 1 }); if (!calm) { $('#flash').style.opacity = .85; shake = 1.6; } } }
   }
@@ -2643,6 +2683,12 @@ function hud(p, dt) {
   if (changed('dragon', S.dragon?.i) && S.dragon) say('Zombie dragon!', 'Get off the red row before it burns.');
   const ev = S.ph === 'play' ? S.ev : '', was = last.ev; if (changed('ev', ev)) { if (ev) { say(EVENTS[ev].name, EVENTS[ev].tip); play('down', { vol: .8, rev: .7 }); } else if (was && S.ph === 'break') say(`${EVENTS[was].name} cleared`, `${BONUS} bonus points for everyone`); }
   if (changed('size', S.r) && S.r > START && S.ph === 'break') say('The map has grown', S.r === LARGEST ? 'This is as big as it gets. Look for new crates and the mystery box.' : 'Look for new crates and the mystery box in the new area.');
+  const step1 = e?.st ?? '', step0 = last.esc; if (flashT <= 0 && changed('esc', step1)) {      // after whatever is on the screen now, such as the map growing
+    if (step1 === 'parts' && step0 !== 'away') { say('There is a way out', `A radio tower has come up near the middle. Find ${ESCAPE.parts} radio parts in the crates and take them there.`); play('radio', { vol: .8, rev: .4 }); }
+    if (step1 === 'call') { say('Help is on its way', 'Hold out until the sun comes up.'); play('radio', { vol: 1, rev: .4 }); }
+    if (step1 === 'here') { say('The helicopter is here', alive > 1 ? 'Everybody into the circle in the middle to escape, or stay and fight on.' : 'Stand in the circle in the middle to escape, or stay and fight on.'); play('clear', { vol: .9 }); }
+    if (step1 === 'away') say('You stayed behind', 'Find three new parts to call it again.');
+  }
   if (changed('sudden', S.cl && S.ph === 'play' && S.tm <= 0) && last.sudden) { say('Sudden death', 'The walls are closing in.'); play('down', { vol: .8, rev: .6 }); }
   set($('#pts'), S.cl ? `${p.win}/${WINS}` : p.pts); set($('#stats'), p.st === 'zed' ? 'One blast kills you' : `Bombs ${p.ammo > 0 ? 'endless' : `${p.bombs - mine}/${p.bombs}`}   Blast ${p.range}   Speed ${p.spd + 1}${S.cl && p.kick ? '   Kick' : ''}`);
   if (changed('hp' + p.st, Math.ceil(p.hp)) && p.hp < (last.hpv ?? 0) - 1) { $('#hurt').style.opacity = 1; play(p.st === 'up' ? 'hurt' : 'down', { vol: .9 }); }
@@ -2674,7 +2720,7 @@ function hud(p, dt) {
   }
   const forge = p.st === 'up' && nearStand()?.k === 'forge', U = UPS[offer], hurt = p.st === 'up' && nearDowned(), box = p.st === 'up' && nearBox(), stand = p.st === 'up' && nearStand(), trap = p.st === 'up' && nearTrap(), T = stand && PERKS[stand.k], radio = stand && stand.k === 'radio' && S.esc, candle = p.st === 'up' && nearCandle();
   $('#hint').style.top = p.st === 'dead' ? '88%' : '';
-  set($('#hint'), p.st === 'dead' ? top ? 'WASD moves the view, Space closer, Shift further' : 'Free camera: WASD to fly, Space up, Shift down' : hurt ? `Hold E to revive ${hurt.name}` : p.slow > 0 ? 'Slowed by ice' : p.st === 'zed' ? p.hits < 3 ? 'Space or click to claw players and crates' : '' : forge ? `${p.up === offer ? `Your bombs have ${U.name}.` : `${p.pts >= FORGE.cost ? 'Press E for ' : ''}${U.name}: ${U.tip} ${FORGE.cost} points${p.up ? `, instead of ${UPS[p.up].name}` : ''}.`} R shows the next one` : T ? p.perks.includes(stand.k) ? `${T.name}: you have this one` : `${p.pts >= T.cost ? 'Press E for ' : ''}${T.name}: ${T.tip} ${T.cost} points` : radio ? { parts: S.wave < ESCAPE.from ? `Broken radio. From wave ${ESCAPE.from} you can find its ${ESCAPE.parts} missing parts in the crates` : `Broken radio: ${S.esc.n} of ${ESCAPE.parts} parts found. The others are in the crates`, ready: `Press E to call a helicopter. You have to hold out for ${ESCAPE.sec / 60} minutes`, call: 'They are on their way', here: 'The helicopter is in the middle of the map', away: 'Nobody answers any more' }[S.esc.st] : candle ? 'Press E to light the candles' : trap ? trap.st === 'on' ? 'The fence is on. Stay out of it.' : trap.st === 'cool' ? `The fence is cooling down: ${Math.ceil(trap.t)}s` : `${S.ph === 'play' && p.pts >= TRAP.cost ? 'Press E for the electric fence' : 'Electric fence'}: ${TRAP.sec} seconds, and it hurts you too. ${TRAP.cost} points` : !box ? '' : S.box.st === 'roll' ? 'Opening…' : p.pts >= BOX_COST ? `Press E for a random special bomb (${BOX_COST} points)` : `Mystery box: ${BOX_COST} points`);
+  set($('#hint'), p.st === 'dead' ? top ? 'WASD moves the view, Space closer, Shift further' : 'Free camera: WASD to fly, Space up, Shift down' : hurt ? `Hold E to revive ${hurt.name}` : p.slow > 0 ? 'Slowed by ice' : p.st === 'zed' ? p.hits < 3 ? 'Space or click to claw players and crates' : '' : forge ? `${p.up === offer ? `Your bombs have ${U.name}.` : `${p.pts >= FORGE.cost ? 'Press E for ' : ''}${U.name}: ${U.tip} ${FORGE.cost} points${p.up ? `, instead of ${UPS[p.up].name}` : ''}.`} R shows the next one` : T ? p.perks.includes(stand.k) ? `${T.name}: you have this one` : `${p.pts >= T.cost ? 'Press E for ' : ''}${T.name}: ${T.tip} ${T.cost} points` : radio ? { parts: `Broken radio: ${S.esc.n} of ${ESCAPE.parts} parts found. The others are in the crates`, ready: `Press E to call a helicopter. You have to hold out for ${ESCAPE.sec / 60} minutes`, call: 'They are on their way', here: 'The helicopter is in the middle of the map', away: 'Nobody answers any more' }[S.esc.st] : candle ? 'Press E to light the candles' : trap ? trap.st === 'on' ? 'The fence is on. Stay out of it.' : trap.st === 'cool' ? `The fence is cooling down: ${Math.ceil(trap.t)}s` : `${S.ph === 'play' && p.pts >= TRAP.cost ? 'Press E for the electric fence' : 'Electric fence'}: ${TRAP.sec} seconds, and it hurts you too. ${TRAP.cost} points` : !box ? '' : S.box.st === 'roll' ? 'Opening…' : p.pts >= BOX_COST ? `Press E for a random special bomb (${BOX_COST} points)` : `Mystery box: ${BOX_COST} points`);
 }
 const mg = $('#map').getContext('2d');
 function minimap() {
@@ -2700,19 +2746,19 @@ function minimap() {
 const tooFew = () => S.vs && Object.keys(S.players).length < 2;
 function screens(p) {
   const live = S && (S.ph === 'play' || S.ph === 'break');
-  const want = !S ? 'menu' : S.ph === 'lobby' ? 'lobby' : S.ph === 'over' ? 'over' : paused ? 'pause' : '';
+  const want = !S ? 'menu' : S.ph === 'lobby' ? 'lobby' : S.ph === 'over' ? 'over' : paused ? S.dev ? 'dev' : 'pause' : '';
   if (changed('ph', S?.ph)) {
     if (live) paused = !locked();                               // joiners have to click once before the mouse can be captured
     else if (document.pointerLockElement) document.exitPointerLock();
   }
-  if (changed('screen', want)) for (const id of ['menu', 'lobby', 'pause', 'over']) $('#' + id).hidden = id !== want;
+  if (changed('screen', want)) for (const id of ['menu', 'lobby', 'pause', 'dev', 'over']) $('#' + id).hidden = id !== want;
   $('#hud').hidden = !live; if (!live) { $('#hurt').style.opacity = $('#dying').style.opacity = $('#flash').style.opacity = 0; $('#splash').replaceChildren(); }
   if (want === 'lobby') {
-    const P = Object.values(S.players), solo = mode === 'solo', seats = 4 - P.filter(p => !p.bot).length; set($('#lobbycode'), solo ? S.cl ? 'Classic' : 'Solo' : code);
-    set($('#lobbytitle'), solo ? S.cl ? 'Against the computer' : 'You against the zombies' : 'Lobby code'); set($('#bleave'), solo ? 'Back to menu' : 'Leave lobby'); $('#modes').hidden = solo;
+    const P = Object.values(S.players), solo = mode === 'solo', seats = 4 - P.filter(p => !p.bot).length; set($('#lobbycode'), solo ? S.cl ? 'Classic' : S.dev ? 'Test' : 'Solo' : code);
+    set($('#lobbytitle'), solo ? S.cl ? 'Against the computer' : S.dev ? 'Try out zombies and power-ups' : 'You against the zombies' : 'Lobby code'); set($('#bleave'), solo ? 'Back to menu' : 'Leave lobby'); $('#modes').hidden = solo;
     $('#bots').hidden = !S.cl; $('#bots').disabled = mode === 'client'; $(`#bots [value="${Math.min(S.bots, seats)}"]`).checked = true;
     document.querySelectorAll('#bots input').forEach(i => { i.disabled = +i.value > seats; i.parentElement.hidden = solo && i.value === '0'; });
-    set($('#lobbyinfo'), solo ? S.cl ? "One hit and you're out. Upgrades are in the crates. First to 3 rounds wins." : 'Survive as many waves as you can. Points buy upgrades and perks.' : mode === 'host' ? 'Send this code to your friends. They can also join after you start.' : 'Waiting for the host to start.');
+    set($('#lobbyinfo'), solo ? S.cl ? "One hit and you're out. Upgrades are in the crates. First to 3 rounds wins." : S.dev ? 'No waves: you add the zombies yourself. It does not count for records or experience.' : 'Survive as many waves as you can. Points buy upgrades and perks.' : mode === 'host' ? 'Send this code to your friends. They can also join after you start.' : 'Waiting for the host to start.');
     $('#bstart').hidden = mode === 'client'; $('#bstart').disabled = tooFew();
     $('#modes').disabled = mode === 'client'; $(`#modes [value=${S.cl ? 'classic' : S.vs ? 'versus' : 'coop'}]`).checked = true;
     set($('#modeinfo'), S.cl ? "No zombies. One hit and you're out." : S.vs ? `Die and you come back as a zombie. Be the only one alive for ${STAND} seconds to win.` : 'Survive the waves together and revive each other.');
@@ -2750,7 +2796,7 @@ function phantom(shade) {                                                  // ma
   return bodies[shade] = g;
 }
 const inView = (x, z) => { const dx = x - L.x, dz = z - L.z; return (-Math.sin(L.yaw) * dx - Math.cos(L.yaw) * dz) / Math.hypot(dx, dz); };      // 1: right in the middle
-const quiet = p => p && SET.scare && !S.cl && S.wave > 0 && p.st === 'up' && !paused && (S.ph === 'break' || S.ph === 'play' && !S.vs) && !S.dragon && !S.haz && !['call', 'here'].includes(S.esc?.st) && p.hp > p.max * .5      // in Versus only between the waves
+const quiet = p => p && SET.scare && !S.cl && !S.dev && S.wave > 0 && p.st === 'up' && !paused && (S.ph === 'break' || S.ph === 'play' && !S.vs) && !S.dragon && !S.haz && !['call', 'here'].includes(S.esc?.st) && p.hp > p.max * .5      // in Versus only between the waves
   && ![...S.zombies, ...Object.values(S.players).filter(o => o.st === 'zed')].some(z => Math.hypot(z.x - L.x, z.z - L.z) < 11) && !S.bombs.some(b => Math.hypot(b.x - L.x, b.z - L.z) < 9);
 function startScare(k) {
   const q = { k, t: 0, look: 0 };
@@ -2805,6 +2851,7 @@ function frame(now) {
   const p = me();
   screens(p); syncGrid();
   const ingame = p && S.ph !== 'lobby', top = !!ingame && above();
+  const beside = S?.dev && paused && innerWidth > 800; if (changed('beside', beside && innerWidth + 'x' + innerHeight)) beside ? camera.setViewOffset(innerWidth, innerHeight, -220, 0, innerWidth, innerHeight) : camera.clearViewOffset();      // test mode: the middle of what the menu leaves free
   if (changed('view', top)) { camera.fov = top ? 40 : 78; camera.updateProjectionMatrix(); }
   const map = S?.map ?? 'yard', out = ingame && p.st === 'dead'; if (changed('dress', map)) dress(map); weather(map, top, out, dt);
   if (ingame) {
@@ -2880,7 +2927,7 @@ $('#fjoin').onsubmit = e => {
   const c = $('#joincode').value.trim().toUpperCase();
   /^[A-Z]{5}$/.test(c) ? join(c) : $('#err').textContent = 'A lobby code is 5 letters.';
 };
-$('#bstart').onclick = $('#bagain').onclick = () => { startGame(); grab(); };
+$('#bstart').onclick = $('#bagain').onclick = () => { startGame(); if (S.dev) audio(); else grab(); };      // test mode opens with its menu
 $('#modes').onchange = e => { if (mode === 'host') { S.vs = e.target.value !== 'coop'; S.cl = e.target.value === 'classic'; seatBots(); } };
 $('#bots').onchange = e => { if (mode !== 'client') { S.bots = +e.target.value; seatBots(); } };
 $('#maps').onchange = e => { if (mode !== 'client') { S.pick = e.target.value; S.map = MAPS[S.pick] ? S.pick : 'yard'; S.grid = emptyGrid(START, S.map); } };
@@ -2891,10 +2938,45 @@ $('#looks').onchange = e => { ME[e.target.name.slice(1)] = +e.target.value; save
 $('#bbots').onclick = () => { audio(); beLocal('solo'); S.vs = S.cl = true; S.bots = 3; seatBots(); };
 $('#views').onchange = e => { if (mode !== 'client') S.top = e.target.value === 'top'; };
 $('#blobby').onclick = () => { const { players } = S; S = newState('lobby', S); S.players = players; };
-$('#bresume').onclick = () => { if (noLock) paused = false; else grab(); };
+$('#bresume').onclick = $('#bback').onclick = () => { if (noLock) paused = false; else grab(); };
 document.querySelectorAll('.bset').forEach(b => b.onclick = () => $('#settings').showModal());
 $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; SET.scare = $('#sscare').checked; applySettings(); fetchIron(); };
 applySettings(); showLooks();
+
+/* ============================ TEST MODE ============================ */
+// Alone only, so the menu changes the game directly.
+$('#bdev').onclick = () => { audio(); beLocal('solo'); S.dev = true; S.safe = $('#dsafe').checked; };
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyT' || e.repeat || !S?.dev || S.ph !== 'play' || $('dialog[open]')) return;
+  if (paused) $('#bback').click(); else if (document.pointerLockElement) document.exitPointerLock(); else paused = true;
+});
+const dState = () => $('#dstate :checked').value;
+$('#dstate').onchange = () => { for (const z of S.zombies) Object.assign(z, { dev: dState(), cd: 0, th: 0, w: 0, yell: 0, call: 0, sew: 0, aim: 0, run: 0, stun: 0, to: 0 }); };
+// The free cell closest to this many metres in front of you, in sight if there is one.
+function ahead(m) {
+  const x = L.x - Math.sin(L.yaw) * m, z = L.z - Math.cos(L.yaw) * m, off = c => Math.hypot(cx(c) - x, cz(c) - z) + (sees(L, { x: cx(c), z: cz(c) }) ? 0 : 30) + (Math.hypot(cx(c) - L.x, cz(c) - L.z) < 4.5 ? 20 : 0);
+  return S.grid.map((_, c) => c).filter(c => S.grid[c] === EMPTY && c !== cell(L.x, L.z) && !S.drops.some(d => d.c === c) && !S.zombies.some(z => cell(z.x, z.z) === c)).sort((a, b) => off(a) - off(b))[0];
+}
+async function addTest(k) {
+  const game = S; await fetchReal(k); const c = S === game && S.ph === 'play' && ahead(7); if (c) addZombie(k, c, { h: Math.atan2(L.x - cx(c), L.z - cz(c)), dev: dState() });
+}
+function dropTest(k) {
+  if (k === 'part') { if (!S.esc) raiseTower(); if (S.esc.st !== 'parts' || S.esc.n + S.drops.filter(d => d.k === k).length >= ESCAPE.parts) return; }
+  const c = ahead(5); if (c) S.drops.push({ i: ids++, c, k, t: LUCK[k] && LUCKY.stay });
+}
+for (const [title, items] of [
+  ['Add a zombie in front of you', [...Object.keys(ZOMBIES).map(k => [BOSSES[k]?.name ?? NEWS[k]?.[0] ?? { walker: 'Walker', runner: 'Runner', tank: 'Brute', half: 'Half zombie' }[k], () => addTest(k)]), ['Zombie dragon', callDragon], ['Remove all', () => S.zombies = []]]],
+  ['Put a power-up in front of you', ['bombs', 'range', 'spd', ...Object.keys(LUCK)].map(k => [DROPNAME[k] ?? LUCK[k].name, () => dropTest(k)])],
+  ['Special bombs', Object.keys(SPECIAL).map(k => [SPECIAL[k].name, p => p.sp = { k, n: SPECIAL[k].n }])],
+  ['Perks, click again to lose one', Object.keys(PERKS).map(k => [PERKS[k].name, p => p.perks = p.perks.includes(k) ? p.perks.filter(q => q !== k) : [...p.perks, k]])],
+  ['Bomb upgrades, click again to lose it', Object.keys(UPS).map(k => [UPS[k].name, p => p.up = p.up === k ? '' : k])],
+  ['You', [['All at max', p => { for (const s of SHOP) p[s.k] = s.max; p.hp = p.max; }], ['Start over', p => Object.assign(p, { bombs: 2, range: 2, spd: 0, max: 100, hp: 100, perks: [], up: '', sp: null, x2: 0, ammo: 0 })], ['10,000 points', p => p.pts += 1e4]]],
+  ['Map', [['Radio tower', () => S.esc || raiseTower()], ['Radio part', () => dropTest('part')], ['Add crates', () => addCrates(.5)]]],
+]) {
+  const f = el('fieldset', undefined, $('#devlist')); f.className = 'pick'; el('legend', title, f);
+  for (const [name, use] of items) Object.assign(el('button', name, f), { type: 'button', onclick: () => { if (S?.dev && S.ph === 'play') use(me()); } });
+  if (title === 'You') { const e = el('label', undefined, f), i = el('input', undefined, e); Object.assign(i, { type: 'checkbox', id: 'dsafe', checked: true }); el('b', 'Cannot be hurt', e); i.onchange = () => S.safe = i.checked; }
+}
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
 window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, zombieModel, fetchReal, camera, TRAP, HAZARD, HAZ, ESCAPE, SECRET, callHazard, heli, get secrets() { return secrets; }, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, get noLock() { return noLock; }, set noLock(v) { noLock = v; }, startScare, endScare, get scare() { return scare; }, get scareIn() { return scareIn; }, set scareIn(v) { scareIn = v; }, fire: () => flames, earned, grabLucky, best, SET, stains, bits, fallen, get rig() { return rig; }, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
