@@ -127,7 +127,7 @@ progress::-moz-progress-bar{background:var(--fire)}
 </style>
 <script src="models.js"></script>
 <script src="sounds.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -1606,9 +1606,10 @@ const MAT = {
   stone: surface('stone', 1, { vertexColors: true, flatShading: true }),
 };
 // Realistic zombies have textures of their own: colour, direction of the surface, and how dull it is and how much light it gives. Each has a version for ice, fire and electricity.
+const softTorch = q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 al = max(diffuseColor.rgb, .01), dd = reflectedLight.directDiffuse / al, di = reflectedLight.indirectDiffuse / al * 1.9; reflectedLight.directDiffuse = al * dd / (1. + 1.1 * max(dd.r, max(dd.g, dd.b))); reflectedLight.indirectDiffuse = al * di / (1. + 1.1 * max(di.r, max(di.g, di.b))); \n#ifdef USE_NORMALMAP_OBJECTSPACE\ntotalEmissiveRadiance += diffuseColor.rgb * texelRoughness.r * 1.1;\n#endif\n'); };      // your torch is so strong that it would bleach everything; only the zombies' own sheets say what gives light
 const REAL = {}, realMat = ([map, normalMap, roughnessMap]) => {
-  const m = new THREE.MeshStandardMaterial({ map, normalMap, normalMapType: THREE.ObjectSpaceNormalMap, roughnessMap }), soft = { onBeforeCompile: q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 al = max(diffuseColor.rgb, .01), dd = reflectedLight.directDiffuse / al, di = reflectedLight.indirectDiffuse / al * 1.9; reflectedLight.directDiffuse = al * dd / (1. + 1.1 * max(dd.r, max(dd.g, dd.b))); reflectedLight.indirectDiffuse = al * di / (1. + 1.1 * max(di.r, max(di.g, di.b))); totalEmissiveRadiance += diffuseColor.rgb * texelRoughness.r * 1.1;'); } }, other = o => Object.assign(m.clone(), soft, o), c = h => new THREE.Color(h);
-  Object.assign(m, soft);                                 // your torch is so strong that it would bleach the skin
+  const m = new THREE.MeshStandardMaterial({ map, normalMap, normalMapType: THREE.ObjectSpaceNormalMap, roughnessMap }), soft = { onBeforeCompile: softTorch }, other = o => Object.assign(m.clone(), soft, o), c = h => new THREE.Color(h);
+  Object.assign(m, soft);
   m.alt = { frozen: other({ color: c(0x9fdcff), emissive: c(0x1f5f86), roughness: .3 }), char: other({ color: c(0x4a3a30), emissive: c(0x1c0700) }), lit: other({ emissive: c(0x6fa8c8) }) }; return m;
 };
 // Each realistic zombie is a file of its own, fetched a few waves before it can turn up. Until then, and on low quality, the simple model stands in.
@@ -1881,7 +1882,22 @@ function zombieModel(k, plain = SET.low) {                 // plain: the simple 
   g.scale.setScalar(SIZE[k] * rnd(1.05, .95) * (g.p.torso.material?.alt ? 1.06 : 1)); g.tilt = rnd(.28, -.28); g.off = rnd(9); g.arms = Math.floor(rnd(4)); return g;
 }
 const skinMat = LOOKS.skin.map((o, i) => i ? new THREE.MeshPhongMaterial({ color: o.color, emissive: o.color, emissiveIntensity: o.glow ?? .04, shininess: 90, specular: 0xbfd8dd }) : MAT.shiny);
-const bombModel = (k, skin = 0) => { const m = build(k ? 'bomb_' + k : 'bomb'); if (skin) m.p.ball.material = skinMat[skin]; return m; };
+// The normal bomb is a realistic one from real/bomb.glb, with its owner's colour on the band. Until it is there, and on low quality, the simple model stands in.
+let ironBomb = null; const standIns = [], ironMat = {}, NOBODY = '#8b2f1c';
+const painted = (part, color, glow) => ironMat[part + color] ??= (() => { const m = ironBomb.getObjectByName(part).material.clone(); m.onBeforeCompile = softTorch; if (color) m.color.set(color); if (glow) { m.emissive.set(color); m.emissiveIntensity = glow; } return m; })();
+function bombModel(k, skin = 0, col = NOBODY) {
+  if (k) return build('bomb_' + k);
+  const g = new THREE.Group(), fill = () => {
+    g.clear(); if (!ironBomb || SET.low) { const m = build('bomb'); if (skin) m.p.ball.material = skinMat[skin]; return g.add(m); }
+    const m = ironBomb.clone(), o = LOOKS.skin[skin], mat = { ball: skin ? painted('ball', o.color, o.glow ?? .04) : painted('ball', ''), band: painted('band', col, .1), trim: painted('trim', ''), rope: painted('rope', '') };
+    m.traverse(q => { if (q.isMesh) { q.material = mat[q.name]; q.castShadow = true; } }); g.add(m);
+  };
+  fill(); if (!ironBomb && !SET.low) standIns.push(fill); return g;
+}
+const fetchBomb = () => ironBomb || SET.low || import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().loadAsync('real/bomb.glb')).then(d => {
+  const maps = new Set(); d.scene.traverse(q => { if (q.isMesh) for (const t of [q.material.map, q.material.normalMap, q.material.roughnessMap]) if (t) maps.add(t); }); for (const t of maps) { t.anisotropy = 8; renderer.initTexture(t); }
+  ironBomb = d.scene; standIns.splice(0).forEach(f => f());
+}).catch(() => {}); setTimeout(fetchBomb);
 const suit = (n, color) => partGeo('player', MODELS.models.player.findIndex(d => d.n === n), color);
 function playerModel(p) {
   const g = new THREE.Group(), m = build('player', COLORS[p.col]); g.p = m.p; g.b = m; m.rotation.y = Math.PI; g.add(m); const glove = look(p, 'glove').color; if (glove) for (const n of ['foreL', 'foreR']) m.p[n].geometry = suit(n, glove);
@@ -2144,7 +2160,7 @@ const syncSpits = pool(q => { play('throw', { x: q.x, z: q.z, vol: .8, rate: 1.3
 }, g => { puff(g.position.x, 1.3, g.position.z, 16, { c0: 0xc8ff4a, c1: 0x4a7a1a, s: .14, v: 4, up: 4, life: .6, g: 14 }); play('stick', { x: g.position.x, z: g.position.z, vol: .8 }); });
 const aura = {}, auraGeo = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2);
 const syncBombs = pool(b => {
-  const g = new THREE.Group(), m = bombModel(b.k, b.k ? 0 : S.players[b.o]?.look?.[0]); g.m = new THREE.Group(); g.m.position.y = .42; m.position.y = -.42; g.m.add(m); g.add(g.m);
+  const g = new THREE.Group(), m = bombModel(b.k, S.players[b.o]?.look?.[0], COLORS[S.players[b.o]?.col]); g.m = new THREE.Group(); g.m.position.y = .42; m.position.y = -.42; g.m.add(m); g.add(g.m);
   g.m.rotation.y = b.k === 'remote' || b.k === 'decoy' ? L.yaw : rnd(6.28); g.rest = g.m.quaternion.clone();
   play(b.v ? 'throw' : 'place', { x: b.x, z: b.z, vol: .7 }); return g;
 }, (g, b, dt) => {
@@ -2465,7 +2481,7 @@ const syncPlayers = pool(playerModel, (g, p, dt) => {
 
 /* the bomb in your hand */
 // Tinted once per player colour; drawn slightly brighter so it reads in the dark.
-const hand = new THREE.Group(), held = bombModel(); let heldSkin = 0; held.scale.setScalar(.25); held.position.y = -.105; hand.add(held); camera.add(hand);
+const hand = new THREE.Group(); let held = null, heldAs = ''; camera.add(hand);
 let handY = 0, handModel = null, handCol = '';
 // Your claws while you are a zombie: the forearms of a walker, reaching forward.
 const claws = new THREE.Group(); let swipe = 9, clawed = 0; claws.visible = false; camera.add(claws);
@@ -2474,10 +2490,11 @@ function drawClaws(p, dt) {
   if (p.hits !== clawed) { if (p.hits > clawed) { swipe = 0; play('attack', { vol: .6 }); } clawed = p.hits; } swipe += dt;
   claws.children.forEach((m, i) => { const mine = p.hits % 2 === i, u = mine ? Math.sin(clamp(swipe / .32, 0, 1) * Math.PI) : 0, b = Math.sin(L.bob / 2 + i * 3) * .025; m.position.set(m.x * (1 - u * .8), -.3 + b + u * .12, -.35 - u * .3); m.rotation.set(1.75 + u * .5 + b, 0, m.x * (1 - u * 2.4)); });
 }
-function dressHand(c, skin) {
-  if (heldSkin !== skin) { heldSkin = skin; held.p.ball.material = skinMat[skin]; }
-  if (handCol === c) return; handCol = c; if (handModel) hand.remove(handModel);
-  handModel = build('hand', c); hand.add(handModel); hand.traverse(o => o.castShadow = false);
+function dressHand(c, skin, col) {
+  const as = [skin, col, !ironBomb || SET.low].join(); if (handCol === c && heldAs === as) return;
+  if (heldAs !== as) { heldAs = as; if (held) hand.remove(held); held = bombModel('', skin, col); held.scale.setScalar(.25); held.position.y = -.105; hand.add(held); }
+  if (handCol !== c) { handCol = c; if (handModel) hand.remove(handModel); handModel = build('hand', c); hand.add(handModel); }
+  hand.traverse(o => o.castShadow = false);
 }
 
 /* ============================ HUD ============================ */
@@ -2761,7 +2778,7 @@ function frame(now) {
     }
     const has = p.st === 'up' && (p.ammo > 0 || S.bombs.filter(b => b.o === myId).length < p.bombs);
     handY += ((has ? 0 : -.6) - handY) * (1 - Math.exp(-12 * dt));
-    hand.position.set(.34 + Math.sin(L.bob / 2) * .012, -.36 + handY + Math.abs(Math.cos(L.bob / 2)) * .012, -.68); hand.rotation.set(.12, -.12, 0); dressHand(look(p, 'glove').color ?? COLORS[p.col], LOOKS.skin.indexOf(look(p, 'skin'))); drawClaws(p, dt);
+    hand.position.set(.34 + Math.sin(L.bob / 2) * .012, -.36 + handY + Math.abs(Math.cos(L.bob / 2)) * .012, -.68); hand.rotation.set(.12, -.12, 0); dressHand(look(p, 'glove').color ?? COLORS[p.col], LOOKS.skin.indexOf(look(p, 'skin')), COLORS[p.col]); drawClaws(p, dt);
     if (S.ph === 'over' && S.win?.out) {                             // you look back at the helicopter from the next one over
       const h = heli.position, k = ease(heli.gone / 5); camera.position.set(h.x - 12 - 5 * k, h.y + 1 + k, h.z - 5.5); camera.lookAt(h.x + 20, h.y + 2 - k, h.z - 5.5); camera.rotation.z = 0;
     }
@@ -2816,7 +2833,7 @@ $('#views').onchange = e => { if (mode !== 'client') S.top = e.target.value === 
 $('#blobby').onclick = () => { const { players } = S; S = newState('lobby', S); S.players = players; };
 $('#bresume').onclick = () => { if (noLock) paused = false; else grab(); };
 document.querySelectorAll('.bset').forEach(b => b.onclick = () => $('#settings').showModal());
-$('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; SET.scare = $('#sscare').checked; applySettings(); };
+$('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; SET.scare = $('#sscare').checked; applySettings(); fetchBomb(); };
 applySettings(); showLooks();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
