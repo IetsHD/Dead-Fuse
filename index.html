@@ -1882,22 +1882,27 @@ function zombieModel(k, plain = SET.low) {                 // plain: the simple 
   g.scale.setScalar(SIZE[k] * rnd(1.05, .95) * (g.p.torso.material?.alt ? 1.06 : 1)); g.tilt = rnd(.28, -.28); g.off = rnd(9); g.arms = Math.floor(rnd(4)); return g;
 }
 const skinMat = LOOKS.skin.map((o, i) => i ? new THREE.MeshPhongMaterial({ color: o.color, emissive: o.color, emissiveIntensity: o.glow ?? .04, shininess: 90, specular: 0xbfd8dd }) : MAT.shiny);
-// The normal bomb is a realistic one from real/bomb.glb, with its owner's colour on the band. Until it is there, and on low quality, the simple model stands in.
-let ironBomb = null; const standIns = [], ironMat = {}, NOBODY = '#8b2f1c';
-const painted = (part, color, glow) => ironMat[part + color] ??= (() => { const m = ironBomb.getObjectByName(part).material.clone(); m.onBeforeCompile = softTorch; if (color) m.color.set(color); if (glow) { m.emissive.set(color); m.emissiveIntensity = glow; } return m; })();
+// The normal bomb and the hand that holds it are realistic ones from real/bomb.glb and real/hand.glb, with their owner's colour on the band and the glove. Until they are there, and on low quality, the simple models stand in.
+const iron = {}, standIns = [], ironMat = {}, NOBODY = '#8b2f1c';
+const painted = (part, color, glow, of = 'bomb') => ironMat[of + part + color] ??= (() => { const m = iron[of].getObjectByName(part).material.clone(); m.onBeforeCompile = softTorch; if (color) m.color.set(color); if (glow) { m.emissive.set(color); m.emissiveIntensity = glow; } return m; })();
 function bombModel(k, skin = 0, col = NOBODY) {
   if (k) return build('bomb_' + k);
   const g = new THREE.Group(), fill = () => {
-    g.clear(); if (!ironBomb || SET.low) { const m = build('bomb'); if (skin) m.p.ball.material = skinMat[skin]; return g.add(m); }
-    const m = ironBomb.clone(), o = LOOKS.skin[skin], mat = { ball: skin ? painted('ball', o.color, o.glow ?? .04) : painted('ball', ''), band: painted('band', col, .1), trim: painted('trim', ''), rope: painted('rope', '') };
+    g.clear(); if (!iron.bomb || SET.low) { const m = build('bomb'); if (skin) m.p.ball.material = skinMat[skin]; return g.add(m); }
+    const m = iron.bomb.clone(), o = LOOKS.skin[skin], mat = { ball: skin ? painted('ball', o.color, o.glow ?? .04) : painted('ball', ''), band: painted('band', col, .1), trim: painted('trim', ''), rope: painted('rope', '') };
     m.traverse(q => { if (q.isMesh) { q.material = mat[q.name]; q.castShadow = true; } }); g.add(m);
   };
-  fill(); if (!ironBomb && !SET.low) standIns.push(fill); return g;
+  fill(); if (!iron.bomb && !SET.low) standIns.push(fill); return g;
 }
-const fetchBomb = () => ironBomb || SET.low || import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().loadAsync('real/bomb.glb')).then(d => {
-  const maps = new Set(); d.scene.traverse(q => { if (q.isMesh) for (const t of [q.material.map, q.material.normalMap, q.material.roughnessMap]) if (t) maps.add(t); }); for (const t of maps) { t.anisotropy = 8; renderer.initTexture(t); }
-  ironBomb = d.scene; standIns.splice(0).forEach(f => f());
-}).catch(() => {}); setTimeout(fetchBomb);
+function handModel(c) {
+  if (!iron.hand || SET.low) return build('hand', c);
+  const m = iron.hand.clone(); m.traverse(q => { if (q.isMesh) q.material = q.name === 'glove' ? painted('glove', c, .06, 'hand') : painted(q.name, '', 0, 'hand'); }); return m;
+}
+const fetchIron = () => SET.low || iron.bomb && iron.hand || import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => Promise.all(['bomb', 'hand'].map(async n => {
+  if (iron[n]) return; const d = await new GLTFLoader().loadAsync(`real/${n}.glb`), maps = new Set();
+  d.scene.traverse(q => { if (q.isMesh) for (const t of [q.material.map, q.material.normalMap, q.material.roughnessMap]) if (t) maps.add(t); }); for (const t of maps) { t.anisotropy = 8; renderer.initTexture(t); }
+  iron[n] = d.scene; if (n === 'bomb') standIns.splice(0).forEach(f => f());
+}))).catch(() => {}); setTimeout(fetchIron);
 const suit = (n, color) => partGeo('player', MODELS.models.player.findIndex(d => d.n === n), color);
 function playerModel(p) {
   const g = new THREE.Group(), m = build('player', COLORS[p.col]); g.p = m.p; g.b = m; m.rotation.y = Math.PI; g.add(m); const glove = look(p, 'glove').color; if (glove) for (const n of ['foreL', 'foreR']) m.p[n].geometry = suit(n, glove);
@@ -2481,8 +2486,8 @@ const syncPlayers = pool(playerModel, (g, p, dt) => {
 
 /* the bomb in your hand */
 // Tinted once per player colour; drawn slightly brighter so it reads in the dark.
-const hand = new THREE.Group(); let held = null, heldAs = ''; camera.add(hand);
-let handY = 0, handModel = null, handCol = '';
+const hand = new THREE.Group(); camera.add(hand);
+let handY = 0, handAs = '';
 // Your claws while you are a zombie: the forearms of a walker, reaching forward.
 const claws = new THREE.Group(); let swipe = 9, clawed = 0; claws.visible = false; camera.add(claws);
 for (const [n, x] of [['foreL', -.3], ['foreR', .3]]) { const m = new THREE.Mesh(partGeo('walker', MODELS.models.walker.findIndex(d => d.n === n)), MAT.skin); m.x = x; m.scale.setScalar(.95); claws.add(m); }
@@ -2491,10 +2496,8 @@ function drawClaws(p, dt) {
   claws.children.forEach((m, i) => { const mine = p.hits % 2 === i, u = mine ? Math.sin(clamp(swipe / .32, 0, 1) * Math.PI) : 0, b = Math.sin(L.bob / 2 + i * 3) * .025; m.position.set(m.x * (1 - u * .8), -.3 + b + u * .12, -.35 - u * .3); m.rotation.set(1.75 + u * .5 + b, 0, m.x * (1 - u * 2.4)); });
 }
 function dressHand(c, skin, col) {
-  const as = [skin, col, !ironBomb || SET.low].join(); if (handCol === c && heldAs === as) return;
-  if (heldAs !== as) { heldAs = as; if (held) hand.remove(held); held = bombModel('', skin, col); held.scale.setScalar(.25); held.position.y = -.105; hand.add(held); }
-  if (handCol !== c) { handCol = c; if (handModel) hand.remove(handModel); handModel = build('hand', c); hand.add(handModel); }
-  hand.traverse(o => o.castShadow = false);
+  const as = [c, skin, col, !!iron.bomb, !!iron.hand, SET.low].join(); if (handAs === as) return; handAs = as;
+  const b = bombModel('', skin, col); b.scale.setScalar(.25); b.position.y = -.105; hand.clear().add(b, handModel(c)); hand.traverse(o => o.castShadow = false);
 }
 
 /* ============================ HUD ============================ */
@@ -2833,7 +2836,7 @@ $('#views').onchange = e => { if (mode !== 'client') S.top = e.target.value === 
 $('#blobby').onclick = () => { const { players } = S; S = newState('lobby', S); S.players = players; };
 $('#bresume').onclick = () => { if (noLock) paused = false; else grab(); };
 document.querySelectorAll('.bset').forEach(b => b.onclick = () => $('#settings').showModal());
-$('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; SET.scare = $('#sscare').checked; applySettings(); fetchBomb(); };
+$('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#svol').value; SET.mus = +$('#smus').value; SET.low = $('#slow').checked; SET.scare = $('#sscare').checked; applySettings(); fetchIron(); };
 applySettings(); showLooks();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
