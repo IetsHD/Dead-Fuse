@@ -1592,7 +1592,7 @@ const lamps = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0
 /* models and textures come from models.js, built in Blender by tools/build_models.py */
 const bytes = (s, T) => new T(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer);
 const tex = (name, repeat = 1) => MODELS.tex[name].map((src, i) => {
-  const t = new THREE.TextureLoader().load(src); if (!i) t.colorSpace = THREE.SRGBColorSpace;
+  const t = new THREE.TextureLoader().load(src, t => renderer.initTexture(t)); if (!i) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = 8; return t;
 });
 const surface = (name, repeat, o) => { const [map, normalMap] = tex(name, repeat); return new THREE.MeshPhongMaterial({ map, normalMap, shininess: 12, specular: 0x222622, ...o }); };
@@ -1605,18 +1605,27 @@ const MAT = {
   wood: surface('wood', 1, { vertexColors: true, flatShading: true }),
   stone: surface('stone', 1, { vertexColors: true, flatShading: true }),
 };
+// Realistic zombies have textures of their own: colour, direction of the surface, shine. Each has a version for ice, fire and electricity.
+const REAL = {}, realMat = name => REAL[name] ??= (() => {
+  const [map, normalMap, roughnessMap] = tex(name); for (const t of [map, normalMap, roughnessMap]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  const m = new THREE.MeshStandardMaterial({ map, normalMap, normalMapType: THREE.ObjectSpaceNormalMap, roughnessMap }), soft = { onBeforeCompile: q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 al = max(diffuseColor.rgb, .01), dd = reflectedLight.directDiffuse / al, di = reflectedLight.indirectDiffuse / al * 1.9; reflectedLight.directDiffuse = al * dd / (1. + 1.1 * max(dd.r, max(dd.g, dd.b))); reflectedLight.indirectDiffuse = al * di / (1. + 1.1 * max(di.r, max(di.g, di.b)));'); } }, other = o => Object.assign(m.clone(), soft, o), c = h => new THREE.Color(h);
+  Object.assign(m, soft);                                 // your torch is so strong that it would bleach the skin
+  m.alt = { frozen: other({ color: c(0x9fdcff), emissive: c(0x1f5f86), roughness: .3 }), char: other({ color: c(0x4a3a30), emissive: c(0x1c0700) }), lit: other({ emissive: c(0x6fa8c8) }) }; return m;
+})();
+for (const k in MODELS.models) if (k.endsWith('_real')) realMat(k);      // at the start, or the first one would arrive without its skin
 const LIN = Float32Array.from({ length: 256 }, (_, i) => new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r);
 const geoCache = {};
 // One body part as geometry. Suit areas are marked in the 4th colour byte and take the player's colour.
 function partGeo(name, i, tint = '#ffffff') {
   return geoCache[name + i + tint] ??= (() => {
-    const d = MODELS.models[name][i], q = bytes(d.v, Uint16Array), c = bytes(d.c, Uint8Array), n = q.length / 3, g = new THREE.BufferGeometry();
+    const d = MODELS.models[name][i], q = bytes(d.v, Uint16Array), c = d.c && bytes(d.c, Uint8Array), n = q.length / 3, g = new THREE.BufferGeometry();
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), t = new THREE.Color(tint), k = [t.r, t.g, t.b];
     for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) {
       pos[v * 3 + a] = d.lo[a] + q[v * 3 + a] / 65535 * d.sz[a];
-      col[v * 3 + a] = LIN[c[v * 4 + a]] * (c[v * 4 + 3] ? k[a] : 1);
+      if (c) col[v * 3 + a] = LIN[c[v * 4 + a]] * (c[v * 4 + 3] ? k[a] : 1);
     }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (c) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (d.t) g.setAttribute('uv', new THREE.BufferAttribute(bytes(d.t, Uint16Array), 2, true));
     if (d.u) g.setAttribute('uv', new THREE.BufferAttribute(bytes(d.u, Float32Array), 2));
     g.setIndex(new THREE.BufferAttribute(bytes(d.i, Uint16Array), 1)); g.computeVertexNormals(); return g;
   })();
@@ -1625,8 +1634,8 @@ function partGeo(name, i, tint = '#ffffff') {
 function build(name, tint) {
   const g = new THREE.Group(); g.p = {};
   MODELS.models[name].forEach((d, i) => {
-    const smooth = d.n === 'ball', m = new THREE.Mesh(partGeo(name, i, tint), smooth ? MAT.shiny : MAT[d.m]), up = d.p && MODELS.models[name].find(o => o.n === d.p);
-    m.castShadow = d.m !== 'glow'; m.position.set(...d.at); if (up) m.position.sub(V0.set(...up.at));
+    const smooth = d.n === 'ball', m = new THREE.Mesh(partGeo(name, i, tint), smooth ? MAT.shiny : d.m === 'real' ? realMat(name) : MAT[d.m]), up = d.p && MODELS.models[name].find(o => o.n === d.p);
+    m.castShadow = d.m !== 'glow'; m.receiveShadow = d.m === 'real'; m.position.set(...d.at); if (up) m.position.sub(V0.set(...up.at));
     (up ? g.p[d.p] : g).add(m); g.p[d.n] = m;
   });
   return g;
@@ -1861,10 +1870,10 @@ function drawBits(dt) {
 
 /* models */
 const SIZE = { walker: 1, runner: 1, crawler: 1, spitter: 1, bomber: 1.05, tank: 1.32, boss: 1.72, ram: 1.75, caller: 1.6, splitter: 1.02, half: 1.02, shield: 1.08, leaper: 1, screamer: 1.02, stitcher: 1.08, eater: 1.12 };
-function zombieModel(k) {
-  const g = build(k); for (const n of ['armR', 'foreR', 'legR', 'shinR']) g.p[n] ??= new THREE.Object3D();      // half a zombie has only one of each
+function zombieModel(k, plain = SET.low) {                 // plain: the simple model, for slow computers
+  const g = build(!plain && MODELS.models[k + '_real'] ? k + '_real' : k); for (const n of ['armR', 'foreR', 'legR', 'shinR']) g.p[n] ??= new THREE.Object3D();      // half a zombie has only one of each
   g.b = new THREE.Group(); g.b.add(...g.children); g.add(g.b);
-  g.scale.setScalar(SIZE[k] * rnd(1.05, .95)); g.tilt = rnd(.28, -.28); g.off = rnd(9); g.arms = Math.floor(rnd(4)); return g;
+  g.scale.setScalar(SIZE[k] * rnd(1.05, .95) * (g.p.torso.material?.alt ? 1.06 : 1)); g.tilt = rnd(.28, -.28); g.off = rnd(9); g.arms = Math.floor(rnd(4)); return g;
 }
 const skinMat = LOOKS.skin.map((o, i) => i ? new THREE.MeshPhongMaterial({ color: o.color, emissive: o.color, emissiveIntensity: o.glow ?? .04, shininess: 90, specular: 0xbfd8dd }) : MAT.shiny);
 const bombModel = (k, skin = 0) => { const m = build(k ? 'bomb_' + k : 'bomb'); if (skin) m.p.ball.material = skinMat[skin]; return m; };
@@ -1945,10 +1954,10 @@ function legs(g, G, w, sink) {
   }
 }
 const VOICE = { walker: 'groan', runner: 'screech', crawler: 'screech', spitter: 'groan', bomber: 'groan', tank: 'roar', boss: 'boss', ram: 'roar', caller: 'screech', splitter: 'groan', half: 'screech', shield: 'groan', leaper: 'screech', screamer: 'sob', stitcher: 'groan', eater: 'groan' }, PITCH = { caller: .5, ram: .75, eater: .7, stitcher: .82, shield: .9, half: 1.3 };
-const syncZombies = pool(z => { const g = zombieModel(z.k); if (z.m) g.b.scale.x = -1; if (z.who) for (const n of ['torso', 'legL', 'legR', 'shinL', 'shinR']) g.p[n].geometry = suit(n, COLORS[z.who.col]); return g; }, (g, z, dt) => {
+const syncZombies = pool(z => { const g = zombieModel(z.k, SET.low || !!z.who); if (z.m) g.b.scale.x = -1; if (z.who) for (const n of ['torso', 'legL', 'legR', 'shinL', 'shinR']) g.p[n].geometry = suit(n, COLORS[z.who.col]); return g; }, (g, z, dt) => {
   follow(g, z, dt); turn(g, z.h, dt); const age = g.age + (z.up ? 2 : 0);                         // up: didn't come out of the ground
   if (!!z.fz !== !!g.fz) {                                                                    // turn to ice, or thaw
-    g.fz = z.fz; g.b.traverse(m => { if (!m.isMesh) return; m.userData.mat ??= m.material; m.material = z.fz ? MAT.frozen : m.userData.mat; });
+    g.fz = z.fz; g.b.traverse(m => { if (!m.isMesh) return; m.userData.mat ??= m.material; m.material = z.fz ? m.userData.mat.alt?.frozen ?? MAT.frozen : m.userData.mat; });
     if (z.fz) for (let i = 0; i < 8; i++) burn(z.x, rnd(1.8, .3), z.z, { s: .8, grow: .6, v: 1, up: .8, life: .7, ice: true });
   }
   const p = g.p, k = z.k, G = GAIT[k], chief = isBoss(k), big = k === 'tank' || chief, t = g.age + g.off, flat = isLow(k), close = d => Object.values(S.players).some(o => o.st === 'up' && Math.hypot(o.x - z.x, o.z - z.z) < d);
@@ -2089,8 +2098,8 @@ function drawHusks(dt) {
   for (let i = husks.length - 1; i >= 0; i--) {
     const h = husks[i], g = h.g, p = g.p, { x, z } = g.position; h.t += dt;
     if (!S || S.ph === 'lobby' || h.t > h.life) { husks.splice(i, 1); scene.remove(g); if (S && S.ph !== 'lobby') { g.position.x += Math.sin(g.rotation.y) * .9; g.position.z += Math.cos(g.rotation.y) * .9; g.down = 1; burst(g); } continue; }
-    const k = h.t / h.life, fall = clamp((k - .55) / .45, 0, 1) ** 2, t = h.t * 17 + h.s, skin = h.zap && !calm && k < .6 && Math.random() < .4 ? LIT : CHAR, big = g.scale.x;
-    g.b.traverse(o => { if (o.isMesh && (o.material === MAT.skin || o.material === CHAR || o.material === LIT)) o.material = skin; });
+    const k = h.t / h.life, fall = clamp((k - .55) / .45, 0, 1) ** 2, t = h.t * 17 + h.s, skin = h.zap && !calm && k < .6 && Math.random() < .4, big = g.scale.x;
+    g.b.traverse(o => { if (!o.isMesh) return; const m = o.userData.mat ??= o.material; if (m === MAT.skin || m.alt) o.material = m.alt?.[skin ? 'lit' : 'char'] ?? (skin ? LIT : CHAR); });
     g.b.rotation.set(fall * 1.45, 0, h.zap ? rnd(.05, -.05) : Math.sin(t * .4) * .1);
     if (h.zap) { if (k < .7) for (const n of ['armL', 'armR', 'head', 'foreL', 'foreR']) p[n]?.rotation.set(rnd(.35, -.35) - (n[0] === 'a' ? 1.1 : 0), rnd(.2, -.2), rnd(.3, -.3)); }
     else { p.armL.rotation.set(-2.2 + Math.sin(t) * .7, 0, -.4); p.armR.rotation.set(-2.2 + Math.cos(t * 1.1) * .7, 0, .4); p.head?.rotation.set(-.4 + Math.sin(t * .7) * .3, Math.sin(t * .5) * .5, 0); }
@@ -2806,7 +2815,7 @@ $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#s
 applySettings(); showLooks();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, TRAP, HAZARD, HAZ, ESCAPE, SECRET, callHazard, heli, get secrets() { return secrets; }, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, get noLock() { return noLock; }, set noLock(v) { noLock = v; }, startScare, endScare, get scare() { return scare; }, get scareIn() { return scareIn; }, set scareIn(v) { scareIn = v; }, fire: () => flames, earned, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, zombieModel, camera, TRAP, HAZARD, HAZ, ESCAPE, SECRET, callHazard, heli, get secrets() { return secrets; }, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, get noLock() { return noLock; }, set noLock(v) { noLock = v; }, startScare, endScare, get scare() { return scare; }, get scareIn() { return scareIn; }, set scareIn(v) { scareIn = v; }, fire: () => flames, earned, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
