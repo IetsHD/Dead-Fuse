@@ -330,6 +330,7 @@ const ZOMBIES = {
   screamer: { hp: 1, speed: 2,   dmg: 15, reach: 1.35, pts: 200 },  // her scream makes every zombie nearby run
   stitcher: { hp: 2, speed: 2.1, dmg: 30, reach: 1.35, pts: 250 },  // sews a new zombie out of every three bodies it finds
   eater:    { hp: 2, speed: 2.2, dmg: 25, reach: 1.35, pts: 200 },  // eats bombs; blows up after three, or when it dies with one inside
+  worker:   { hp: 3, speed: .8,  dmg: 40, reach: 1.35, pts: 200 },  // slow, but one blast does not stop it
   boss:   { hp: 12, speed: 2.1, dmg: 60, reach: 2.2, pts: 1000 },   // bosses take turns, one every 5th wave; hp grows with players and waves
   ram:    { hp: 12, speed: 2.2, dmg: 50, reach: 2.2, pts: 1000 },   // charges down corridors until it hits a wall
   caller: { hp: 8,  speed: 1.7, dmg: 40, reach: 2,   pts: 1000 },   // keeps its distance, spits, and calls crawlers
@@ -375,7 +376,7 @@ const SHOP = [
   { k: 'spd', name: 'Faster boots', cost: 400, max: 5 },
   { k: 'max', name: 'Thicker suit', cost: 600, max: 200 },
 ];
-const COMING = [['splitter', 3, .06], ['crawler', 4, .08], ['shield', 4, .06], ['tank', 5, .08], ['spitter', 6, .07], ['leaper', 6, .06], ['bomber', 7, .06], ['screamer', 7, .04], ['stitcher', 8, .04], ['eater', 9, .05], ['runner', 3, .15]];   // kind, first wave, chance
+const COMING = [['worker', 2, .06], ['splitter', 3, .06], ['crawler', 4, .08], ['shield', 4, .06], ['tank', 5, .08], ['spitter', 6, .07], ['leaper', 6, .06], ['bomber', 7, .06], ['screamer', 7, .04], ['stitcher', 8, .04], ['eater', 9, .05], ['runner', 3, .15]];   // kind, first wave, chance
 const PERKS = {
   life:  { name: 'Second chance', cost: 1500, color: '#4fc3e8', tip: 'Survive one deadly hit.' },
   suit:  { name: 'Blast suit', cost: 2000, color: '#ff8a2a', tip: "Your own bombs don't hurt you." },
@@ -1090,7 +1091,7 @@ function step(dt) {
       if (!low && S.grid[best] === CRATE && Math.max(Math.abs(tx - z.x), Math.abs(tz - z.z)) < 2.2) {
         z.h = Math.atan2(tx - z.x, tz - z.z);
         if (z.cd <= 0) {
-          z.cd = .7; z.hits = (z.hits || 0) + 1; crateHp[best] = (crateHp[best] ?? 3) - (z.k === 'tank' ? 3 : 1);
+          z.cd = z.k === 'worker' ? 1 : .7; z.hits = (z.hits || 0) + 1; crateHp[best] = (crateHp[best] ?? 3) - (z.k === 'tank' ? 3 : 1);
           if (crateHp[best] <= 0) { S.grid[best] = EMPTY; delete crateHp[best]; }
         }
         continue;
@@ -1607,18 +1608,35 @@ const MAT = {
 };
 // Realistic zombies have textures of their own: colour, direction of the surface, and how dull it is and how much light it gives. Each has a version for ice, fire and electricity.
 const softTorch = q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 al = max(diffuseColor.rgb, .01), dd = reflectedLight.directDiffuse / al, di = reflectedLight.indirectDiffuse / al * 1.9; reflectedLight.directDiffuse = al * dd / (1. + 1.1 * max(dd.r, max(dd.g, dd.b))); reflectedLight.indirectDiffuse = al * di / (1. + 1.1 * max(di.r, max(di.g, di.b))); \n#ifdef USE_NORMALMAP_OBJECTSPACE\ntotalEmissiveRadiance += diffuseColor.rgb * texelRoughness.r * 1.1;\n#endif\n'); };      // your torch is so strong that it would bleach everything; only the zombies' own sheets say what gives light
-const REAL = {}, realMat = ([map, normalMap, roughnessMap]) => {
-  const m = new THREE.MeshStandardMaterial({ map, normalMap, normalMapType: THREE.ObjectSpaceNormalMap, roughnessMap }), soft = { onBeforeCompile: softTorch }, other = o => Object.assign(m.clone(), soft, o), c = h => new THREE.Color(h);
+const REAL = {}, realMat = ([map, normalMap, roughnessMap]) => states(new THREE.MeshStandardMaterial({ map, normalMap, normalMapType: THREE.ObjectSpaceNormalMap, roughnessMap })), states = m => {
+  const soft = { onBeforeCompile: softTorch }, other = o => Object.assign(m.clone(), soft, { emissiveMap: null, emissiveIntensity: 1 }, o), c = h => new THREE.Color(h);
   Object.assign(m, soft);
   m.alt = { frozen: other({ color: c(0x9fdcff), emissive: c(0x1f5f86), roughness: .3 }), char: other({ color: c(0x4a3a30), emissive: c(0x1c0700) }), lit: other({ emissive: c(0x6fa8c8) }) }; return m;
 };
 // Each realistic zombie is a file of its own, fetched a few waves before it can turn up. Until then, and on low quality, the simple model stands in.
-const asked = {}, fetchReal = k => SET.low || (asked[k] ??= fetch(`real/${k}.json`).then(r => r.json()).then(async d => {
+const asked = {}, fetchReal = k => SET.low || (asked[k] ??= k === 'worker' ? fetchRig().catch(() => { delete asked[k]; }) : fetch(`real/${k}.json`).then(r => r.json()).then(async d => {
   const name = k + '_real', t = await Promise.all(d.tex.map(src => new THREE.TextureLoader().loadAsync(src))); t[0].colorSpace = THREE.SRGBColorSpace;
   const rest = () => new Promise(r => setTimeout(r, 40));
   for (const x of t) { x.anisotropy = 8; await x.image.decode(); await rest(); renderer.initTexture(x); } await rest();      // a bit at a time, so that the game never stutters
   REAL[name] = realMat(t); MODELS.models[name] = d.model; d.model.forEach((_, i) => partGeo(name, i));
 }).catch(() => { delete asked[k]; })); setTimeout(fetchReal, 0, 'walker');
+// The shambler is one body over a skeleton, with its own animations (made in art/zombie-worker). Each animation is cut in two, so that its legs can walk on while its arms already strike.
+let rig = null; const limbOf = n => /head|jaw|neck/.test(n) ? 'head' : /arm|hand|finger|thumb/.test(n) ? 'arm' + n.slice(-1) : /thigh|shin|foot|toes/.test(n) ? 'leg' + n.slice(-1) : 'torso';
+async function fetchRig() {
+  const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js')]), d = await new GLTFLoader().loadAsync('real/zombie_worker.glb');
+  const m = d.scene.getObjectByProperty('isSkinnedMesh', true), { map, emissiveMap } = m.material, mat = m.material = new THREE.MeshLambertMaterial({ map, emissiveMap, emissive: 0xff8a30, emissiveIntensity: 3, color: new THREE.Color(.6, .82, 1) }); for (const t of [map, emissiveMap]) { t.anisotropy = 8; renderer.initTexture(t); }
+  states(mat).alt.dead = Object.assign(mat.clone(), { onBeforeCompile: softTorch, emissiveIntensity: 0 }); m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, .4), 2.2);      // wide enough for every pose
+  const half = (c, n, test) => new THREE.AnimationClip(c.name + n, c.duration, c.tracks.filter(t => test === /^(hips|thigh|shin|foot|toes)/.test(t.name)));
+  const g = m.geometry, at = g.attributes, parts = {};                                         // loose limbs, for when it shatters
+  for (let i = 0; i < g.index.count; i += 3) { const v = g.index.getX(i), w = [0, 1, 2, 3].map(q => at.skinWeight.getComponent(v, q)); (parts[limbOf(m.skeleton.bones[at.skinIndex.getComponent(v, w.indexOf(Math.max(...w)))].name)] ??= []).push(v, g.index.getX(i + 1), g.index.getX(i + 2)); }
+  for (const n in parts) { const q = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'uv']) q.setAttribute(a, new THREE.Float32BufferAttribute(parts[n].flatMap(v => Array.from({ length: at[a].itemSize }, (_, j) => at[a].getComponent(v, j))), at[a].itemSize)); parts[n] = q.center(); }
+  await renderer.compileAsync(d.scene, camera, scene); rig = { clone, parts, scene: d.scene, clips: d.animations.flatMap(c => [half(c, 'Up', false), half(c, 'Low', true)]) };
+}
+function rigModel() {
+  const g = new THREE.Group(), m = rig.clone(rig.scene); g.add(m); g.rig = new THREE.AnimationMixer(m); g.skin = m.getObjectByProperty('isSkinnedMesh', true);
+  g.act = Object.fromEntries(rig.clips.map(c => [c.name, g.rig.clipAction(c).play().setEffectiveWeight(0)])); g.p = {}; for (const n of ['torso', 'head', 'jaw', 'armL', 'foreL', 'legL', 'shinL']) g.p[n] = new THREE.Object3D();      // it has no loose parts to move
+  return g;
+}
 const LIN = Float32Array.from({ length: 256 }, (_, i) => new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r);
 const geoCache = {};
 // One body part as geometry. Suit areas are marked in the 4th colour byte and take the player's colour.
@@ -1875,9 +1893,11 @@ function drawBits(dt) {
 }
 
 /* models */
-const SIZE = { walker: 1, runner: 1, crawler: 1, spitter: 1, bomber: 1.05, tank: 1.32, boss: 1.72, ram: 1.75, caller: 1.6, splitter: 1.02, half: 1.02, shield: 1.08, leaper: 1, screamer: 1.02, stitcher: 1.08, eater: 1.12 };
+const SIZE = { walker: 1, runner: 1, crawler: 1, spitter: 1, bomber: 1.05, tank: 1.32, boss: 1.72, ram: 1.75, caller: 1.6, splitter: 1.02, half: 1.02, shield: 1.08, leaper: 1, screamer: 1.02, stitcher: 1.08, eater: 1.12, worker: 1.1 };
 function zombieModel(k, plain = SET.low) {                 // plain: the simple model, for slow computers
-  const g = build(!plain && MODELS.models[k + '_real'] ? k + '_real' : k); for (const n of ['armR', 'foreR', 'legR', 'shinR']) g.p[n] ??= new THREE.Object3D();      // half a zombie has only one of each
+  const work = k === 'worker', g = work && !plain && rig ? rigModel() : build(work ? 'walker' : !plain && MODELS.models[k + '_real'] ? k + '_real' : k);
+  if (work && !g.rig) for (const [n, c] of Object.entries({ torso: 0x7d6a62, armL: 0xa89a90, armR: 0xa89a90, legL: 0xa07858, legR: 0xa07858, shinL: 0xa07858, shinR: 0xa07858 })) { const m = MAT.skin.clone(); m.color.set(c); m.alt = { frozen: MAT.frozen, char: CHAR, lit: LIT }; g.p[n].material = m; }      // the simple model in its work clothes
+  for (const n of ['armR', 'foreR', 'legR', 'shinR']) g.p[n] ??= new THREE.Object3D();      // half a zombie has only one of each
   g.b = new THREE.Group(); g.b.add(...g.children); g.add(g.b);
   g.scale.setScalar(SIZE[k] * rnd(1.05, .95) * (g.p.torso.material?.alt ? 1.06 : 1)); g.tilt = rnd(.28, -.28); g.off = rnd(9); g.arms = Math.floor(rnd(4)); return g;
 }
@@ -1967,6 +1987,7 @@ const GAIT = {
   screamer: { step: .27, down: .58, lift: .05, sink: .05, lean: .04, sway: .07, bob: .015, limp: .3 },
   stitcher: { step: .35, down: .54, lift: .1, sink: .17, lean: .4,  sway: .11, bob: .04, limp: .6 },
   eater:   { step: .33, down: .58, lift: .14, sink: .08, lean: -.04, sway: .2, bob: .05, limp: 0 },
+  worker:  { step: .27, down: .62, lift: .05, sink: .1, lean: .36, sway: .13, bob: .04, limp: .9 },      // only for the simple model: the real one has animations of its own
   half:    { step: .3,  down: .5,  lift: 0,   sink: 0,   lean: 0,   sway: 0,   bob: 0,   limp: 0 },
   crawler: { step: .3,  down: .5,  lift: 0,   sink: 0,   lean: 0,   sway: 0,   bob: 0,   limp: 0 },
 };
@@ -1979,7 +2000,19 @@ function legs(g, G, w, sink) {
     leg.position.y = .93 - sink; leg.rotation.x = thigh; g.p['shin' + s].rotation.x = knee; g['tilt' + s] = thigh + knee;
   }
 }
-const VOICE = { walker: 'groan', runner: 'screech', crawler: 'screech', spitter: 'groan', bomber: 'groan', tank: 'roar', boss: 'boss', ram: 'roar', caller: 'screech', splitter: 'groan', half: 'screech', shield: 'groan', leaper: 'screech', screamer: 'sob', stitcher: 'groan', eater: 'groan' }, PITCH = { caller: .5, ram: .75, eater: .7, stitcher: .82, shield: .9, half: 1.3 };
+const VOICE = { walker: 'groan', runner: 'screech', crawler: 'screech', spitter: 'groan', bomber: 'groan', tank: 'roar', boss: 'boss', ram: 'roar', caller: 'screech', splitter: 'groan', half: 'screech', shield: 'groan', leaper: 'screech', screamer: 'sob', stitcher: 'groan', eater: 'groan', worker: 'groan' }, PITCH = { worker: .74, caller: .5, ram: .75, eater: .7, stitcher: .82, shield: .9, half: 1.3 };
+// How much of each animation shows, for the upper and the lower half. Together they make 1.
+function weigh(g, half, w) { for (const n of ['idle', 'walk', 'attack', 'hit', 'death']) g.act[n + half].setEffectiveWeight(w[n] ?? 0); }
+const cue = (g, n, t) => { g.act[n + 'Up'].time = g.act[n + 'Low'].time = t; };
+function poseRig(g, z, dt, busy, born) {
+  const striking = g.blow < .64, go = ease(g.v / .35), fade = 1 - Math.exp(-14 * dt); g.stride = .9 * g.scale.x;                    // metres per two steps, as it was animated
+  g.wind = striking ? 0 : clamp((g.wind || 0) + (busy ? 1.25 : -2) * dt, 0, .4); g.hurt = g.o && z.hp < g.o.hp0 ? 0 : (g.hurt ?? 9) + dt;      // raises its arms while somebody is near, and the blow lands just after the top
+  cue(g, 'idle', (g.age + g.off) % 3.6); cue(g, 'walk', (g.ph / 6.283 + g.off) % 1 * 1.8); cue(g, 'attack', born < 1 ? .33 : striking ? .4 + g.blow * 1.25 : g.wind); cue(g, 'hit', Math.min(g.hurt, .666));
+  const climb = 1 - ease((born - .6) / .4); g.hit = striking || g.wind > 0 ? mix(g.hit || 0, 1, fade) : mix(g.hit || 0, 0, fade);
+  const a = Math.max(climb, g.hit), h = (1 - climb) * ease(g.hurt / .05) * (1 - ease((g.hurt - .5) / .16)), share = (a, h) => ({ hit: h, attack: (1 - h) * a, walk: (1 - h) * (1 - a) * go, idle: (1 - h) * (1 - a) * (1 - go) });
+  weigh(g, 'Up', share(a, h)); weigh(g, 'Low', share(a * (1 - go), h * (1 - go))); g.rig.update(0);
+  g.b.position.set(0, -2.5 * (1 - ease(born / .85)), 0); g.b.rotation.set(0, 0, born < 1 ? Math.sin(g.age * 13) * .05 : 0);
+}
 const syncZombies = pool(z => { const g = zombieModel(z.k, SET.low || !!z.who); if (z.m) g.b.scale.x = -1; if (z.who) for (const n of ['torso', 'legL', 'legR', 'shinL', 'shinR']) g.p[n].geometry = suit(n, COLORS[z.who.col]); return g; }, (g, z, dt) => {
   follow(g, z, dt); turn(g, z.h, dt); const age = g.age + (z.up ? 2 : 0);                         // up: didn't come out of the ground
   if (!!z.fz !== !!g.fz) {                                                                    // turn to ice, or thaw
@@ -2105,6 +2138,7 @@ const syncZombies = pool(z => { const g = zombieModel(z.k, SET.low || !!z.who); 
   }
   set('torso', lean, yaw, roll); set('head', nod + twitch * .25, -yaw * .7 + slow * .25 + Math.sin(g.age * 38) * shakeOff * .8, g.tilt - roll * .6 + twitch * .5); p.jaw.rotation.x = jaw;
   set('armL', a[0], 0, a[1]); set('armR', b[0], 0, b[1]); set('foreL', a[2], 0, 0); set('foreR', b[2], 0, 0);
+  if (g.rig) poseRig(g, z, dt, busy, born);
   if (age < 1 && Math.random() < .3) puff(z.x, .1, z.z, 1, { c0: 0x5a5c4e, c1: 0x34372f, s: .2, v: 2, up: 3, life: .5, g: 9 });
   if (g.o && z.hp < g.o.hp0) { bleed(z.x, z.z, k, .5); play('gore', { x: z.x, z: z.z, vol: .5 }); }
   z.hp0 = z.hp;
@@ -2113,6 +2147,7 @@ const syncZombies = pool(z => { const g = zombieModel(z.k, SET.low || !!z.who); 
 }, g => {
   if (!S || S.ph === 'lobby') return; if (g.o?.who && S.players[g.o.who.id]?.st === 'up') { puff(g.position.x, 1, g.position.z, 50, { c0: 0xe8ffc8, c1: 0x6fae3c, s: .18, v: 6, up: 6, life: 1, g: 6 }); play('boxwin', { x: g.position.x, z: g.position.z, vol: 1 }); return; }      // alive again
   const { x, z } = g.position, c = cell(x, z), k = g.o?.k, f = S.flames.find(f => !f.ice && f.cells.includes(c)), zap = !f && S.traps.some(q => q.st === 'on' && q.cells.includes(c)); g.hot = !!f; g.tint = f && tintOf(f.o);
+  if (g.rig && !g.fz) return fell(g);
   if (!g.fz && !g.lp && g.age > 1.2 && !isBoss(k) && !['splitter', 'half', 'bomber', 'eater'].includes(k) && husks.length < (SET.low ? 4 : 14) && (zap || f && (f.fire || f.c !== c && Math.random() < .5))) {      // these stay on their feet for a moment
     husks.push({ g, t: 0, zap, life: rnd(1.35, 1), s: rnd(9) }); scene.add(g); play('die', { x, z, vol: .8, rate: k === 'tank' ? .7 : k === 'runner' ? 1.35 : 1 }); return;
   }
@@ -2135,6 +2170,26 @@ function drawHusks(dt) {
     if (h.zap && k < .7 && Math.random() < 20 * dt) puff(...spot(), 2, { c0: 0xeaffff, c1: 0x3a8fd0, s: .06, v: 3, up: 3, r: .1, life: .35, g: 9 });
   }
 }
+/* the shambler doesn't come apart: it falls on its face and stays there, like the blood, until the wave is over */
+const fallen = [];
+function fell(g) {
+  const { x, z } = g.position, k = g.o.k, c = cell(x, z), h = g.rotation.y, off = a => Math.abs(Math.atan2(Math.sin(a - h), Math.cos(a - h))), ways = DIRS.map(d => [d, Math.atan2(d % N, Math.trunc(d / N))]).filter(([d]) => S.grid[c + d] === EMPTY).sort((a, b) => off(a[1]) - off(b[1]));
+  g.face = ways[0]?.[1] ?? h; const across = Math.abs(Math.sin(g.face)) < .5, m = C / 2 - .8; g.to = ways.length ? [across ? clamp(x, cx(c) - m, cx(c) + m) : x, across ? z : clamp(z, cz(c) - m, cz(c) + m)] : [x, z];      // towards an open cell, clear of the walls
+  g.was = Object.fromEntries(Object.entries(g.act).map(([n, a]) => [n, a.getEffectiveWeight()])); g.t = 0; scene.add(g); fallen.push(g); const up = fallen.filter(q => q.gone === undefined); if (up.length > 8) up[0].gone = 0;
+  bleed(x, z, k); splash(x, z, BLOOD[k] ?? 0x6a0705); play('gore', { x, z, vol: .8 }); play('die', { x, z, vol: .9, rate: PITCH[k] });
+}
+function drawFallen(dt) {
+  for (let i = fallen.length - 1; i >= 0; i--) {
+    const g = fallen[i], was = g.t, { x, z } = g.position; g.t += dt;
+    if (!S || S.ph === 'lobby' || g.gone > 2) { fallen.splice(i, 1); scene.remove(g); g.skin.skeleton.dispose(); continue; }
+    if (dry > 1.5 || g.gone >= 0) { g.gone = (g.gone ?? 0) + dt; g.position.y = -.3 * g.gone; }
+    if (was > 2.3) continue;
+    const k = ease(g.t / .16); for (const half of ['Up', 'Low']) weigh(g, half, { ...Object.fromEntries(['idle', 'walk', 'attack', 'hit'].map(n => [n, g.was[n + half] * (1 - k)])), death: k });
+    cue(g, 'death', Math.min(g.t, 2.199)); g.rig.update(0); turn(g, g.face, dt * .6); g.b.position.y *= Math.exp(-9 * dt); g.b.rotation.z *= Math.exp(-9 * dt); const q = 1 - Math.exp(-4 * dt); g.position.x += (g.to[0] - x) * q; g.position.z += (g.to[1] - z) * q;
+    const s = Math.sin(g.face), e = Math.cos(g.face); if (g.hot && g.t < 1.6 && Math.random() < 16 * dt) { const d = rnd(1.2) * Math.min(1, g.t); burn(x + s * d + rnd(.3, -.3), Math.max(.2, rnd(1.5, .3) - g.t), z + e * d + rnd(.3, -.3), { s: .5, grow: .7, v: .25, up: 2, life: .4, tint: g.tint }); }
+    if (was < 1.2 && g.t >= 1.2) { g.skin.material = g.skin.material.alt?.dead ?? g.skin.material; stain(0, x + s * 1.1, .015, z + e * 1.1, 1.1, BLOOD[g.o.k] ?? 0x6a0705); play('stomp', { x, z, vol: .6, rate: 1.2 }); puff(x + s, .1, z + e, 10, { c0: 0x8a8474, c1: 0x34372f, s: .18, v: 2.5, up: 1.2, life: .5, g: 7 }); }      // hits the ground, and the light in its eyes goes out
+  }
+}
 // Blood on your own eyes, when something comes apart in front of you.
 function splash(x, z, col) {
   const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz), box = $('#splash'); if (d > 5.5 || above() || me()?.st !== 'up' || dx * -Math.sin(L.yaw) + dz * -Math.cos(L.yaw) < 0) return;
@@ -2148,6 +2203,7 @@ function burst(g) {
   const { x, z } = g.position, k = g.o?.k, col = BLOOD[k] ?? 0x6a0705, low = g.down ? .3 : 1; bleed(x, z, k); splash(x, z, col);
   for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(flesh, meat(col)); m.scale.set(rnd(1.5, .5), rnd(1, .4), rnd(1.5, .5)).multiplyScalar(g.scale.x); fling(m, x, rnd(1.6, .7) * low, z, 7 * (low + .3), 8 * low, .04, col); }
   for (const n of k === 'splitter' && !g.fz ? [] : ['head', 'armL', 'armR', 'legL', 'legR', 'torso']) { const m = g.p[n]; if (!m.isMesh) continue; m.removeFromParent(); m.scale.setScalar(g.scale.x); fling(m, x + rnd(.2, -.2), (n === 'torso' ? 1 : 1.4) * low, z + rnd(.2, -.2), 6 * low, (n === 'torso' ? 4 : 9) * low, .14, col); }
+  if (g.rig) for (const n in rig.parts) { const m = mesh(rig.parts[n], g.skin.material); m.scale.setScalar(g.scale.x); fling(m, x + rnd(.2, -.2), n === 'torso' ? 1 : 1.4, z + rnd(.2, -.2), 6, n === 'torso' ? 4 : 9, .14, col); } g.skin?.skeleton.dispose();
   if (g.hot) for (const b of bits.slice(-12)) if (b.gore && b.t === 0) { b.hot = rnd(2.4, .8); b.tint = g.tint; }
   if (isBoss(g.o?.k)) {
     for (let i = 0; i < 40; i++) burn(x + rnd(1.2, -1.2), rnd(3, .3), z + rnd(1.2, -1.2), { s: 2, grow: 1, v: 3, up: 3, life: 1.1, wait: rnd(.5), smoke: i % 3 === 0 });
@@ -2157,7 +2213,7 @@ function burst(g) {
   play('gore', { x, z, vol: .9 }); if (!g.down) play('die', { x, z, vol: .8, rate: k === 'tank' ? .7 : k === 'runner' ? 1.35 : 1 });
 }
 // Bodies a stitcher can use. When one is taken, the pieces lying there go with it.
-const syncRemains = pool(() => new THREE.Object3D(), (g, q) => g.position.set(q.x, 0, q.z), g => { let n = 6; if (S?.ph === 'play') for (const b of bits) if (b.gore && n && Math.hypot(b.m.position.x - g.position.x, b.m.position.z - g.position.z) < 2.6) { b.gore = 0; b.t = 3; n--; } });
+const syncRemains = pool(() => new THREE.Object3D(), (g, q) => g.position.set(q.x, 0, q.z), g => { let n = 6; if (S?.ph === 'play') for (const b of fallen) if (Math.hypot(b.position.x - g.position.x, b.position.z - g.position.z) < 1.5) { b.gone ??= 0; n = 0; break; } if (S?.ph === 'play') for (const b of bits) if (b.gore && n && Math.hypot(b.m.position.x - g.position.x, b.m.position.z - g.position.z) < 2.6) { b.gore = 0; b.t = 3; n--; } });
 const acid = new THREE.MeshBasicMaterial({ color: 0xb8f03a, toneMapped: false }), blob = new THREE.IcosahedronGeometry(.17, 1);
 const syncSpits = pool(q => { play('throw', { x: q.x, z: q.z, vol: .8, rate: 1.3 }); return new THREE.Mesh(blob, acid); }, (g, q, dt) => {
   if (g.age === dt) g.position.set(q.x, 1.3, q.z); else g.position.lerp(V0.set(q.x, 1.3, q.z), 1 - Math.exp(-30 * dt));
@@ -2535,6 +2591,7 @@ const met = {}, NEWS = {        // shown the first time one turns up
   screamer: ['Screamer', 'Her scream makes every zombie nearby run. Stay out of sight or stop her quickly.'],
   stitcher: ['Stitcher', 'It sews new zombies out of the bodies you leave behind. Get it first.'],
   eater: ['Fuse eater', 'It eats your bombs. After three it blows up, so feed it near other zombies.'],
+  worker: ['Shambler', 'Slow but tough: it takes three blasts. Walk around it, and never let it corner you.'],
 };
 let outT = 0;
 function hud(p, dt) {
@@ -2636,7 +2693,7 @@ function minimap() {
   for (const b of S.bombs) dot(b.x, b.z, 3.5, SPECIAL[b.k]?.color ?? '#111');
   for (const m of portG) if (m.visible) dot(cx(m.c), cz(m.c), 4, '#' + m.col.toString(16).padStart(6, 0));
   for (const d of S.drops) dot(cx(d.c), cz(d.c), LUCK[d.k] ? 5 : 2.5, DROP[d.k]);
-  if (!(S.ev === 'fog' && S.ph === 'play')) for (const z of S.zombies) dot(z.x, z.z, isBoss(z.k) ? 7 : z.k === 'tank' ? 4.5 : 3, z.fz ? '#8fd8ff' : ({ boss: '#ff4a2a', ram: '#ff4a2a', caller: '#ff4a2a', bomber: '#ff8a2a', spitter: '#e6ff5a', crawler: '#d8d0c4', half: '#d8d0c4', splitter: '#ff9a8a', shield: '#b9c6d2', leaper: '#6fd0ff', screamer: '#ff7ad0', stitcher: '#b98aff', eater: '#ffd23a' })[z.k] ?? '#b6e04a');
+  if (!(S.ev === 'fog' && S.ph === 'play')) for (const z of S.zombies) dot(z.x, z.z, isBoss(z.k) ? 7 : z.k === 'tank' || z.k === 'worker' ? 4.5 : 3, z.fz ? '#8fd8ff' : ({ boss: '#ff4a2a', ram: '#ff4a2a', caller: '#ff4a2a', bomber: '#ff8a2a', spitter: '#e6ff5a', crawler: '#d8d0c4', half: '#d8d0c4', splitter: '#ff9a8a', shield: '#b9c6d2', leaper: '#6fd0ff', screamer: '#ff7ad0', stitcher: '#b98aff', eater: '#ffd23a', worker: '#e0a05a' })[z.k] ?? '#b6e04a');
   for (const p of Object.values(S.players)) if (p.id !== myId && p.st !== 'dead') dot(p.x, p.z, p.st === 'zed' ? 3 : 4, p.st === 'down' ? '#ff4a2a' : COLORS[p.col]);
   mg.save(); mg.translate((L.x - edge) * k, (L.z - edge) * k); mg.rotate(-L.yaw); mg.fillStyle = '#fff'; mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(-5, 5); mg.fill(); mg.restore();
 }
@@ -2808,7 +2865,7 @@ function frame(now) {
   for (const [c, col] of cells) { danger.setColorAt(danger.count, COL.set(col)); put(danger, danger.count++, cx(c), .03, cz(c)); } danger.instanceMatrix.needsUpdate = true; if (danger.instanceColor) danger.instanceColor.needsUpdate = true; danger.material.opacity = .2 + Math.sin(now / 70) * .08;
   const glow = [...W.flames.map(f => [cx(f.c), 2, cz(f.c), f.ice ? 45 : f.fire ? 90 : 260, f.ice ? 0x6fd0ff : tintOf(f.o, f.i).light]), ...W.traps.filter(q => q.st === 'on' && q.t <= TRAP.sec).map(q => [cx(q.cells[2]), 2.2, cz(q.cells[2]), rnd(150, 60), 0x8fd8ff]), ...W.bombs.map(b => [b.x, b.y + 1.3, b.z, 22 + rnd(8), b.k === 'ice' ? 0x6fd0ff : tintOf(b.o, b.i).light]), ...(W.box ? [[cx(W.box.c), 1.8, cz(W.box.c), W.box.st === 'roll' ? 20 : 9, 0xffb63a]] : []), ...portG.filter(m => m.visible).map(m => [m.position.x, 1, m.position.z, 16, m.col]), ...secrets.flatMap((g, i) => W.sec?.q[i]?.on ? [[g.position.x + (cx(W.sec.q[i].c) - g.position.x) * .5, 1.6, g.position.z + (cz(W.sec.q[i].c) - g.position.z) * .5, 9, GLOWS[W.map][1]]] : [])].slice(0, 4);
   lamps.forEach((l, i) => { const g = glow[i]; l.intensity = g ? g[3] : 0; if (g) { l.position.set(g[0], g[1], g[2]); l.color.set(g[4]); } });
-  drawHusks(dt); drawParticles(dt); drawFire(dt); drawBits(dt); drawStains(dt); drawWaves(dt); if (!top) scares(ingame ? p : null, dt); updateSound(p, dt);
+  drawHusks(dt); drawFallen(dt); drawParticles(dt); drawFire(dt); drawBits(dt); drawStains(dt); drawWaves(dt); if (!top) scares(ingame ? p : null, dt); updateSound(p, dt);
   renderer.render(scene, camera); if (!SET.low) glowPass();
 }
 requestAnimationFrame(loop);
@@ -2840,7 +2897,7 @@ $('#settings').oninput = () => { SET.sens = +$('#ssens').value; SET.vol = +$('#s
 applySettings(); showLooks();
 document.querySelectorAll('.quit').forEach(b => b.onclick = () => leave());
 
-window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, zombieModel, fetchReal, camera, TRAP, HAZARD, HAZ, ESCAPE, SECRET, callHazard, heli, get secrets() { return secrets; }, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, get noLock() { return noLock; }, set noLock(v) { noLock = v; }, startScare, endScare, get scare() { return scare; }, get scareIn() { return scareIn; }, set scareIn(v) { scareIn = v; }, fire: () => flames, earned, grabLucky, best, SET, stains, bits, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
+window.game = { get S() { return S; }, get mode() { return mode; }, get code() { return code; }, L, keys, act, step, blastCells, handle, placeBox, growMap, get SPIRAL() { return spiral(); }, MAPS, ZOMBIES, PERKS, LEVELS, BOSSES, EVENTS, DRAGON, LUCKY, TASK, TASKS, zombieModel, fetchReal, camera, TRAP, HAZARD, HAZ, ESCAPE, SECRET, callHazard, heli, get secrets() { return secrets; }, UPS, FORGE, HARD, LOOKS, ME, STAND, levelOf, xpFor, cleanLook, get noLock() { return noLock; }, set noLock(v) { noLock = v; }, startScare, endScare, get scare() { return scare; }, get scareIn() { return scareIn; }, set scareIn(v) { scareIn = v; }, fire: () => flames, earned, grabLucky, best, SET, stains, bits, fallen, get rig() { return rig; }, husks, waves, mood, haunt, glowPass, play, deafen, get out() { return master?.out; }, scene, frame, renderer, live, get audio() { return { ac, master }; } };  // for testing in the console
 </script>
 </body>
 </html>
